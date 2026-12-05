@@ -104,7 +104,7 @@ class _SearchTabState extends State<SearchTab> {
       return const [
         EmptyState(
           icon: Icons.search_off,
-          message: '먼저 PDF를 등록해 주세요.\n[문서 관리] 탭에서 추가할 수 있습니다.',
+          message: '먼저 PDF를 등록해 주세요.\n[자료함] 탭에서 추가할 수 있습니다.',
         ),
       ];
     }

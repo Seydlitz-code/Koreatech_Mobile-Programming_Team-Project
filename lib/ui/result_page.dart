@@ -1,0 +1,242 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../ai/claude_client.dart';
+import '../ai/pipeline.dart';
+import '../ai/structure.dart';
+import 'structure/structure_view.dart';
+
+typedef StructureRunner =
+    Future<KnowledgeStructure> Function(void Function(Progress) onProgress);
+
+/// 질문 하나의 결과 화면. 처리 단계를 보여 준 뒤 결과 구조를 그린다.
+/// 저장된 지도를 열 때는 [initial]을 넘겨 바로 그린다.
+class ResultPage extends StatefulWidget {
+  const ResultPage({
+    super.key,
+    required this.question,
+    required this.viewBuilder,
+    this.run,
+    this.initial,
+    this.onDone,
+  }) : assert(run != null || initial != null);
+
+  final String question;
+  final StructureRunner? run;
+  final KnowledgeStructure? initial;
+
+  /// 새로 만든 결과를 저장하는 곳.
+  final void Function(KnowledgeStructure)? onDone;
+  final StructureView Function(KnowledgeStructure) viewBuilder;
+
+  @override
+  State<ResultPage> createState() => _ResultPageState();
+}
+
+class _ResultPageState extends State<ResultPage> {
+  KnowledgeStructure? _result;
+  Progress _progress = const Progress(Stage.intent);
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _result = widget.initial;
+    if (_result == null) _start();
+  }
+
+  Future<void> _start() async {
+    setState(() {
+      _error = null;
+      _progress = const Progress(Stage.intent);
+    });
+    try {
+      final r = await widget.run!((p) {
+        if (mounted) setState(() => _progress = p);
+      });
+      widget.onDone?.call(r);
+      if (mounted) setState(() => _result = r);
+    } on ClaudeException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on PipelineException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on FormatException {
+      if (mounted) setState(() => _error = '결과를 읽지 못했습니다. 다시 시도해 주세요.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _result;
+    return Scaffold(
+      appBar: AppBar(title: Text(r?.kind.label ?? '답을 만드는 중')),
+      body: SafeArea(
+        child: r != null
+            ? widget.viewBuilder(r)
+            : _ProgressView(
+                question: widget.question,
+                progress: _progress,
+                error: _error,
+                onRetry: _start,
+              ),
+      ),
+    );
+  }
+}
+
+class _ProgressView extends StatelessWidget {
+  const _ProgressView({
+    required this.question,
+    required this.progress,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final String question;
+  final Progress progress;
+  final String? error;
+  final VoidCallback onRetry;
+
+  /// 첫 LLM 호출 한 번이 1~3단계를 함께 처리한다.
+  static const _firstCall = {Stage.intent, Stage.design, Stage.queries};
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final plan = progress.plan;
+    final current = progress.stage;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('질문', style: TextStyle(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        Card(
+          elevation: 0,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              question,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        for (final s in Stage.values)
+          _StageRow(
+            stage: s,
+            state: _stateOf(s, current),
+            failed: error != null && _stateOf(s, current) == _St.running,
+            detail: switch (s) {
+              Stage.intent when plan != null =>
+                '${plan.intent.label}${plan.useCourseRecords ? ' · 이수 내역 사용' : ''}',
+              Stage.design when plan != null => plan.kind.label,
+              Stage.queries when plan != null => plan.queries.join(' · '),
+              Stage.retrieve when progress.found != null =>
+                '관련 원문 ${progress.found}곳 찾음',
+              _ => null,
+            },
+          ),
+        if (error != null) ...[
+          const SizedBox(height: 16),
+          Card(
+            elevation: 0,
+            color: scheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    error!,
+                    style: TextStyle(color: scheme.onErrorContainer),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('다시 시도'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  static _St _stateOf(Stage s, Stage current) {
+    if (_firstCall.contains(current)) {
+      return _firstCall.contains(s) ? _St.running : _St.waiting;
+    }
+    if (s.index < current.index) return _St.done;
+    return s == current ? _St.running : _St.waiting;
+  }
+}
+
+enum _St { done, running, waiting }
+
+class _StageRow extends StatelessWidget {
+  const _StageRow({
+    required this.stage,
+    required this.state,
+    required this.failed,
+    this.detail,
+  });
+
+  final Stage stage;
+  final _St state;
+  final bool failed;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final Widget mark = switch (state) {
+      _ when failed => Icon(Icons.error, color: scheme.error),
+      _St.done => const Icon(Icons.check_circle, color: Color(0xFF12A46B)),
+      _St.running => const SizedBox(
+        width: 22,
+        height: 22,
+        child: Padding(
+          padding: EdgeInsets.all(2),
+          child: CircularProgressIndicator(strokeWidth: 2.5),
+        ),
+      ),
+      _St.waiting => Icon(
+        Icons.radio_button_unchecked,
+        color: scheme.outlineVariant,
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          mark,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${stage.index + 1}. ${stage.label}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: state == _St.waiting
+                        ? scheme.onSurfaceVariant
+                        : null,
+                  ),
+                ),
+                if (detail != null)
+                  Text(
+                    detail!,
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

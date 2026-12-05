@@ -8,6 +8,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'db.dart';
 import 'library.dart';
 import 'search.dart';
+import 'store.dart';
 import 'ui/app_shell.dart';
 
 Future<void> main() async {
@@ -22,14 +23,29 @@ Future<void> main() async {
     storageDir: Directory(p.join(docsDir.path, 'pdfs')),
   );
 
-  runApp(PdfSearchApp(library: library, engine: SearchEngine(appDb)));
+  runApp(
+    PdfSearchApp(
+      appDb: appDb,
+      library: library,
+      engine: SearchEngine(appDb),
+      store: AppStore(appDb),
+    ),
+  );
 }
 
 class PdfSearchApp extends StatelessWidget {
-  const PdfSearchApp({super.key, required this.library, required this.engine});
+  const PdfSearchApp({
+    super.key,
+    required this.appDb,
+    required this.library,
+    required this.engine,
+    required this.store,
+  });
 
+  final AppDb appDb;
   final PdfLibrary library;
   final SearchEngine engine;
+  final AppStore store;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +55,12 @@ class PdfSearchApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: seed),
       darkTheme: ThemeData(colorSchemeSeed: seed, brightness: Brightness.dark),
-      home: AppShell(library: library, engine: engine),
+      home: AppShell(
+        appDb: appDb,
+        library: library,
+        engine: engine,
+        store: store,
+      ),
     );
   }
 }

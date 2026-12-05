@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../library.dart';
 import 'common.dart';
 
-/// 문서 관리 탭: 등록된 PDF 목록, 색인 상태, 추가·삭제.
+/// 자료함 탭: 등록된 PDF 목록, 색인 상태, 추가·삭제.
 class DocumentTab extends StatelessWidget {
   const DocumentTab({
     super.key,
@@ -36,8 +36,8 @@ class DocumentTab extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         const PageHeader(
-          title: '문서 관리',
-          subtitle: '등록된 PDF 문서와 색인 상태를 확인할 수 있습니다.',
+          title: '자료함',
+          subtitle: '강의자료·대학요람 PDF를 등록하면 질문과 검색에 쓰입니다.',
         ),
         if (job != null)
           Padding(

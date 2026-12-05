@@ -1,29 +1,53 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/claude_client.dart';
+import '../ai/pipeline.dart';
+import '../ai/structure.dart';
+import '../db.dart';
 import '../library.dart';
 import '../search.dart';
+import '../store.dart';
+import 'ask_tab.dart';
+import 'check_tab.dart';
 import 'common.dart';
 import 'document_tab.dart';
-import 'home_tab.dart';
+import 'maps_tab.dart';
+import 'result_page.dart';
 import 'search_tab.dart';
+import 'settings_page.dart';
+import 'structure/structure_view.dart';
 import 'viewer_page.dart';
 
-/// 하단 탭(홈 / 검색 / 문서 관리)을 가진 첫 화면.
+/// 하단 탭(홈 / 지도 / 검색 / 자료함 / 점검)을 가진 첫 화면.
 ///
 /// 문서 목록과 진행 중인 색인 작업은 여러 탭이 함께 보므로 여기서 관리한다.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.library, required this.engine});
+  const AppShell({
+    super.key,
+    required this.appDb,
+    required this.library,
+    required this.engine,
+    required this.store,
+    this.modelFor = _claude,
+  });
 
+  final AppDb appDb;
   final PdfLibrary library;
   final SearchEngine engine;
+  final AppStore store;
+
+  /// API 키로 LLM 클라이언트를 만든다. 테스트에서 가짜로 바꾼다.
+  final JsonModel Function(String apiKey) modelFor;
+
+  static JsonModel _claude(String apiKey) => ClaudeClient(apiKey: apiKey);
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  static const _searchTab = 1;
+  static const _docsTab = 3;
 
   int _tab = 0;
   List<PdfDoc> _docs = const [];
@@ -135,19 +159,104 @@ class _AppShellState extends State<AppShell> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  // ---- 질문과 결과 ----
+
+  Future<void> _ask(String question) async {
+    final key = widget.store.apiKey;
+    if (key == null) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('API 키가 필요합니다'),
+          content: const Text(
+            '질문을 구조로 정리하려면 Claude API 키가 필요합니다. 설정에서 입력해 주세요.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('닫기'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('설정 열기'),
+            ),
+          ],
+        ),
+      );
+      if (go == true) await _openSettings();
+      return;
+    }
+    final search = StructuredSearch(
+      model: widget.modelFor(key),
+      appDb: widget.appDb,
+      engine: widget.engine,
+      store: widget.store,
+    );
+    await _pushResult(
+      question,
+      run: (onProgress) => search.run(question, _docs, onProgress: onProgress),
+    );
+  }
+
+  Future<void> _openMap(SavedMap m) =>
+      _pushResult(m.question, initial: m.structure);
+
+  Future<void> _pushResult(
+    String question, {
+    StructureRunner? run,
+    KnowledgeStructure? initial,
+  }) async {
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ResultPage(
+          question: question,
+          run: run,
+          initial: initial,
+          onDone: (s) => widget.store.saveMap(question, s),
+          viewBuilder: (s) => StructureView(
+            structure: s,
+            docs: _docs,
+            store: widget.store,
+            onOpenSource: (doc, page, _) => _open(doc, page: page),
+            onAsk: _ask,
+          ),
+        ),
+      ),
+    );
+    if (mounted) setState(() {}); // 최근 지도, 점검 목록 갱신
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(store: widget.store),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final onAdd = _job == null ? _addPdf : null;
+    final store = widget.store;
     return Scaffold(
       body: SafeArea(
         child: IndexedStack(
           index: _tab,
           children: [
-            HomeTab(
+            AskTab(
               docs: _docs,
-              job: _job,
-              onAdd: onAdd,
-              onSearch: () => setState(() => _tab = _searchTab),
+              recent: store.maps(limit: 3),
+              onAsk: _ask,
+              onOpenMap: _openMap,
+              onOpenSettings: _openSettings,
+              onOpenDocs: () => setState(() => _tab = _docsTab),
+            ),
+            MapsTab(
+              maps: store.maps(),
+              onOpen: _openMap,
+              onDelete: (m) => setState(() => store.deleteMap(m.id)),
             ),
             SearchTab(
               docs: _docs,
@@ -163,6 +272,12 @@ class _AppShellState extends State<AppShell> {
               onResume: _resume,
               onRemove: _confirmRemove,
             ),
+            CheckTab(
+              checks: store.checks(),
+              onAsk: _ask,
+              onChange: (label, state) =>
+                  setState(() => store.setUnderstanding(label, state)),
+            ),
           ],
         ),
       ),
@@ -175,11 +290,21 @@ class _AppShellState extends State<AppShell> {
             selectedIcon: Icon(Icons.home),
             label: '홈',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.hub_outlined),
+            selectedIcon: Icon(Icons.hub),
+            label: '지도',
+          ),
           NavigationDestination(icon: Icon(Icons.search), label: '검색'),
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),
             selectedIcon: Icon(Icons.folder),
-            label: '문서 관리',
+            label: '자료함',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.fact_check_outlined),
+            selectedIcon: Icon(Icons.fact_check),
+            label: '점검',
           ),
         ],
       ),

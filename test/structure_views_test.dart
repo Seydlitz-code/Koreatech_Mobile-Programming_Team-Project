@@ -84,6 +84,82 @@ void main() {
     });
   });
 
+  group('ConceptLayout 배치', () {
+    const w = ConceptMapView.nodeW, h = ConceptMapView.nodeH;
+    Rect rect(ConceptLayout l, String id) =>
+        l.positions[id]! & const Size(w, h);
+
+    // 중앙 c 아래 a, b; a 아래 a1~a3; a1 아래 x(깊이 3); b 아래 b1.
+    final deep = make('concept_map', [
+      n('c', 'center'),
+      n('s', 'sibling'),
+      n('a', 'child', parent: 'c', order: 1),
+      n('b', 'child', parent: 'c', order: 2),
+      n('a1', 'child', parent: 'a', order: 3),
+      n('a2', 'child', parent: 'a', order: 4),
+      n('a3', 'child', parent: 'a', order: 5),
+      n('x', 'child', parent: 'a1', order: 6),
+      n('b1', 'child', parent: 'b', order: 7),
+    ]);
+
+    test('깊이 제한 없이 내려가고, 겹치지 않고, 부모는 자식들 가운데 위에 온다', () {
+      final l = ConceptLayout.of(deep);
+      expect(l.depthOf['x'], 3);
+      expect(l.rows.length, 4);
+      final ids = l.positions.keys.toList();
+      for (var i = 0; i < ids.length; i++) {
+        for (var j = i + 1; j < ids.length; j++) {
+          expect(
+            rect(l, ids[i]).overlaps(rect(l, ids[j])),
+            isFalse,
+            reason: '${ids[i]} / ${ids[j]}',
+          );
+        }
+      }
+      double mid(String id) => rect(l, id).center.dx;
+      expect(mid('a'), closeTo((mid('a1') + mid('a3')) / 2, 0.01));
+      expect(mid('c'), closeTo((mid('a') + mid('b')) / 2, 0.01));
+      // 지도 크기 안에 다 들어간다.
+      for (final id in ids) {
+        expect(
+          (Offset.zero & l.size).inflate(0.5).contains(rect(l, id).bottomRight),
+          isTrue,
+        );
+      }
+    });
+
+    test('접으면 하위 노드가 숨고 숨은 개수를 센다', () {
+      final l = ConceptLayout.of(deep, collapsed: {'a'});
+      expect(l.positions.keys, isNot(contains('a1')));
+      expect(l.positions.keys, isNot(contains('x')));
+      expect(l.hiddenCount['a'], 4);
+      expect(l.hiddenIds('a').toSet(), {'a1', 'a2', 'a3', 'x'});
+      expect(l.edges.where((e) => e.$1 == 'a'), isEmpty);
+    });
+
+    test('노드가 많을 때만 깊이 1 아래를 자동으로 접는다', () {
+      expect(ConceptLayout.autoCollapse(deep), isEmpty);
+      expect(ConceptLayout.autoCollapse(deep, threshold: 5), {'a', 'b', 'a1'});
+    });
+
+    test('순환하거나 모르는 부모를 가리키면 중앙에 붙인다', () {
+      final l = ConceptLayout.of(
+        make('concept_map', [
+          n('c', 'center'),
+          n('p', 'child', parent: 'q'),
+          n('q', 'child', parent: 'p'),
+          n('z', 'child', parent: 'nope'),
+          n('self', 'child', parent: 'self'),
+        ]),
+      );
+      expect(l.positions.length, 5);
+      expect(l.depthOf['p'], 1);
+      expect(l.depthOf['q'], 2);
+      expect(l.depthOf['z'], 1);
+      expect(l.depthOf['self'], 1);
+    });
+  });
+
   group('구조 화면', () {
     late AppDb appDb;
     late AppStore store;
@@ -159,6 +235,33 @@ void main() {
 
       expect(find.text('미이수'), findsOneWidget);
       expect(find.text('이수'), findsNothing);
+    });
+
+    testWidgets('개념 지도는 + 꼬리표로 접힌 하위 개념을 펼친다', (tester) async {
+      store.setUnderstanding('g2', Understanding.unknown);
+      await tester.pumpWidget(
+        wrap(
+          make('concept_map', [
+            n('c', 'center'),
+            for (var i = 0; i < 4; i++) ...[
+              n('k$i', 'child', parent: 'c', order: i * 10),
+              n('g$i', 'child', parent: 'k$i', order: i * 10 + 1),
+              n('h$i', 'child', parent: 'k$i', order: i * 10 + 2),
+            ],
+          ]),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('k2'), findsOneWidget);
+      expect(find.text('g2'), findsNothing); // 13개라 깊이 1 아래를 접는다
+      expect(find.text('+2'), findsNWidgets(4));
+      await tester.tap(find.byKey(const ValueKey('toggle-k2')));
+      await tester.pump();
+      expect(find.text('g2'), findsOneWidget);
+      expect(find.text('−'), findsOneWidget);
+      expect(find.byTooltip('맞춤'), findsOneWidget);
+      expect(find.byTooltip('전체 화면'), findsOneWidget);
     });
   });
 }

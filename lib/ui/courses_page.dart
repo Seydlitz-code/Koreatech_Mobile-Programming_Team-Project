@@ -16,22 +16,34 @@ class _CoursesPageState extends State<CoursesPage> {
   final _name = TextEditingController();
   final _grade = TextEditingController();
   final _term = TextEditingController();
+  final _credits = TextEditingController(text: '3');
+  String? _category;
 
   @override
   void dispose() {
     _name.dispose();
     _grade.dispose();
     _term.dispose();
+    _credits.dispose();
     super.dispose();
   }
 
   void _add() {
     if (_name.text.trim().isEmpty) return;
-    widget.store.addCourse(_name.text, grade: _grade.text, term: _term.text);
+    widget.store.addCourse(
+      _name.text,
+      grade: _grade.text,
+      term: _term.text,
+      credits: double.tryParse(_credits.text.trim()) ?? 0,
+      category: _category ?? '',
+    );
     _name.clear();
     _grade.clear();
     setState(() {});
   }
+
+  static String _num(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +56,8 @@ class _CoursesPageState extends State<CoursesPage> {
         children: [
           Text(
             '들은 과목을 넣어 두면 선수과목 로드맵에서 이수 여부를 표시하고, '
-            '졸업 계획에서 재수강·계절학기를 추천할 수 있습니다. 수강 중이면 성적은 비워 두세요.',
+            '졸업 계획에서 재수강·계절학기를 추천할 수 있습니다. 수강 중이면 성적은 비워 두세요. '
+            '학점과 이수구분을 넣으면 졸업요건 영역별 이수 학점을 앱이 직접 계산합니다.',
             style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
           ),
           const SizedBox(height: 16),
@@ -82,6 +95,41 @@ class _CoursesPageState extends State<CoursesPage> {
             ],
           ),
           const SizedBox(height: 10),
+          Row(
+            children: [
+              SizedBox(
+                width: 110,
+                child: TextField(
+                  key: const Key('courseCredits'),
+                  controller: _credits,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: '학점',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  key: const Key('courseCategory'),
+                  initialValue: _category,
+                  decoration: const InputDecoration(
+                    labelText: '이수구분',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final c in AppStore.categories)
+                      DropdownMenuItem(value: c, child: Text(c)),
+                  ],
+                  onChanged: (v) => setState(() => _category = v),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton.icon(
@@ -105,7 +153,14 @@ class _CoursesPageState extends State<CoursesPage> {
                   for (final c in courses)
                     ListTile(
                       title: Text(c.name),
-                      subtitle: c.term.isEmpty ? null : Text(c.term),
+                      subtitle: () {
+                        final info = [
+                          if (c.term.isNotEmpty) c.term,
+                          if (c.category.isNotEmpty) c.category,
+                          if (c.credits > 0) '${_num(c.credits)}학점',
+                        ].join(' · ');
+                        return info.isEmpty ? null : Text(info);
+                      }(),
                       leading: SizedBox(
                         width: 40,
                         child: Text(

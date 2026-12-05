@@ -33,7 +33,12 @@ class _NodeSheetState extends State<NodeSheet> {
 
   void _mark(Understanding u) {
     final next = _u == u ? null : u; // 같은 버튼을 다시 누르면 표시 해제
-    widget.store.setUnderstanding(widget.node.label, next);
+    widget.store.setUnderstanding(
+      widget.node.label,
+      next,
+      docId: widget.node.sourceDocId,
+      page: widget.node.sourcePage,
+    );
     setState(() => _u = next);
   }
 
@@ -101,6 +106,11 @@ class _NodeSheetState extends State<NodeSheet> {
                   children: [
                     if (n.quote != null)
                       Text('“${n.quote}”', style: const TextStyle(height: 1.5)),
+                    if (n.quote != null && n.quoteVerified != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: _VerifyBadge(verified: n.quoteVerified!),
+                      ),
                     if (widget.sourceDoc != null && n.sourcePage != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
@@ -177,6 +187,35 @@ class _NodeSheetState extends State<NodeSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 인용문이 원문에 실제로 있는지 앱이 확인한 결과.
+class _VerifyBadge extends StatelessWidget {
+  const _VerifyBadge({required this.verified});
+
+  final bool verified;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = verified ? knownColor : scheme.error;
+    return Row(
+      children: [
+        Icon(
+          verified ? Icons.verified_outlined : Icons.report_outlined,
+          size: 16,
+          color: color,
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            verified ? '원문에서 이 구절을 확인했습니다' : '근거 미확인: 원문에서 이 구절을 찾지 못했습니다',
+            style: TextStyle(color: color, fontSize: 13),
+          ),
+        ),
+      ],
     );
   }
 }

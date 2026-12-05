@@ -2,11 +2,18 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-/// SQLite 래퍼. 356페이지 규모(청크 수천 개)에서는 FTS5 없이
-/// 단순 테이블 + LIKE + Dart 스코어링으로 충분하다.
+/// SQLite 래퍼.
+///
+/// 검색 후보는 `chunk.compact`(공백 제거 + 소문자)에 건 FTS5(trigram) 색인으로 찾고,
+/// 순위는 Dart 점수([SearchEngine.scoreCompact])로 정한다. trigram은 3글자 미만을
+/// 찾지 못하므로 짧은 검색어는 LIKE로 찾는다. FTS5를 쓸 수 없는 SQLite면
+/// [ftsAvailable]이 false이고 모든 검색이 LIKE로 동작한다.
 class AppDb {
-  AppDb._(this.db);
+  AppDb._(this.db, {required this.ftsAvailable});
   final Database db;
+
+  /// FTS5 trigram 색인을 쓸 수 있는지.
+  final bool ftsAvailable;
 
   static Future<AppDb> open() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -37,7 +44,33 @@ class AppDb {
       CREATE INDEX IF NOT EXISTS idx_chunk_doc ON chunk(doc_id, page_no);
     ''');
     db.execute('PRAGMA foreign_keys = ON;');
-    return AppDb._(db);
+    return AppDb._(db, ftsAvailable: _setUpFts(db));
+  }
+
+  /// chunk와 같이 움직이는 FTS5 색인을 만든다. 처음 만들 때는 기존 청크를 한 번에 넣는다.
+  static bool _setUpFts(Database db) {
+    try {
+      final existed = db
+          .select("SELECT 1 FROM sqlite_master WHERE name = 'chunk_fts'")
+          .isNotEmpty;
+      db.execute('''
+        CREATE VIRTUAL TABLE IF NOT EXISTS chunk_fts USING fts5(
+          compact, content='chunk', content_rowid='id', tokenize='trigram');
+        CREATE TRIGGER IF NOT EXISTS chunk_fts_ai AFTER INSERT ON chunk BEGIN
+          INSERT INTO chunk_fts(rowid, compact) VALUES (new.id, new.compact);
+        END;
+        CREATE TRIGGER IF NOT EXISTS chunk_fts_ad AFTER DELETE ON chunk BEGIN
+          INSERT INTO chunk_fts(chunk_fts, rowid, compact)
+            VALUES ('delete', old.id, old.compact);
+        END;
+      ''');
+      if (!existed) {
+        db.execute("INSERT INTO chunk_fts(chunk_fts) VALUES ('rebuild')");
+      }
+      return true;
+    } on SqliteException {
+      return false;
+    }
   }
 
   /// 공백을 모두 제거하고 소문자로 만든다.

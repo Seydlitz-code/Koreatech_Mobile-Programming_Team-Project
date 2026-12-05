@@ -24,7 +24,7 @@ class NodeContext {
 
   final KnowledgeStructure structure;
   final AppStore store;
-  final void Function(StructureNode) onTap;
+  final Future<void> Function(StructureNode) onTap;
 
   Understanding? understanding(StructureNode n) => store.understanding(n.label);
 
@@ -75,7 +75,12 @@ class _StructureViewState extends State<StructureView> {
         store: widget.store,
         onOpenSource: doc == null || node.sourcePage == null
             ? null
-            : () => widget.onOpenSource(doc, node.sourcePage!, node.quote),
+            // 확인된 인용만 뷰어에서 강조한다(없는 구절은 찾을 수 없다).
+            : () => widget.onOpenSource(
+                doc,
+                node.sourcePage!,
+                node.quoteVerified == true ? node.quote : null,
+              ),
         onAsk: widget.onAsk,
       ),
     );
@@ -91,27 +96,77 @@ class _StructureViewState extends State<StructureView> {
       store: widget.store,
       onTap: _showNode,
     );
-    final self =
-        s.kind == StructureKind.conceptMap ||
-        s.kind == StructureKind.tree ||
-        s.kind == StructureKind.flow;
+    final self = s.kind == StructureKind.tree || s.kind == StructureKind.flow;
+    final header = [
+      Text(
+        s.title,
+        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+      ),
+      if (s.summary.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text(
+          s.summary,
+          maxLines: s.kind == StructureKind.conceptMap ? 3 : null,
+          overflow: s.kind == StructureKind.conceptMap
+              ? TextOverflow.ellipsis
+              : null,
+          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+        ),
+      ],
+      if (s.quoteCheck.total > 0) ...[
+        const SizedBox(height: 8),
+        _QuoteCheck(s.quoteCheck.verified, s.quoteCheck.total),
+      ],
+    ];
+    if (s.kind == StructureKind.conceptMap) {
+      // 지도는 남은 높이를 모두 쓰고 그 안에서 옮기고 확대한다.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...header,
+            const SizedBox(height: 12),
+            Expanded(child: ConceptMapView(ctx: ctx)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Expanded(child: _Legend()),
+                if (s.advice != null)
+                  TextButton.icon(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: const Text('학습 조언'),
+                        content: Text(s.advice!),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(c),
+                            child: const Text('닫기'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    icon: const Icon(Icons.lightbulb_outline, size: 18),
+                    label: const Text('학습 조언'),
+                  ),
+              ],
+            ),
+            Text(
+              '블록을 누르면 근거를, + 를 누르면 하위 개념을 볼 수 있어요. 두 손가락으로 확대해요.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            ),
+          ],
+        ),
+      );
+    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
       children: [
-        Text(
-          s.title,
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-        ),
-        if (s.summary.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            s.summary,
-            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
-          ),
-        ],
+        ...header,
         const SizedBox(height: 16),
         switch (s.kind) {
-          StructureKind.conceptMap => ConceptMapView(ctx: ctx),
+          StructureKind.conceptMap => const SizedBox.shrink(), // 위에서 따로 그린다
           StructureKind.tree => TreeView(ctx: ctx),
           StructureKind.flow => FlowView(ctx: ctx),
           StructureKind.roadmap => RoadmapView(ctx: ctx),
@@ -151,6 +206,38 @@ class _StructureViewState extends State<StructureView> {
         Text(
           '블록을 누르면 설명과 원문 근거를 볼 수 있어요.',
           style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+        ),
+      ],
+    );
+  }
+}
+
+/// 원문 근거 검증 결과 한 줄. 일반 RAG와 달리 환각을 숫자로 보여 준다.
+class _QuoteCheck extends StatelessWidget {
+  const _QuoteCheck(this.verified, this.total);
+
+  final int verified;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final all = verified == total;
+    final color = all ? knownColor : scheme.error;
+    return Row(
+      children: [
+        Icon(
+          all ? Icons.verified_outlined : Icons.report_outlined,
+          size: 18,
+          color: color,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            '원문 근거 확인 $verified / $total'
+            '${all ? '' : ' · 나머지는 블록 설명에 “근거 미확인”으로 표시'}',
+            style: TextStyle(color: color, fontSize: 13),
+          ),
         ),
       ],
     );

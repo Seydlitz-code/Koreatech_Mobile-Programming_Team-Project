@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf_search_app/ai/claude_client.dart';
+import 'package:pdf_search_app/ai/provider.dart';
 import 'package:pdf_search_app/db.dart';
 import 'package:pdf_search_app/library.dart';
 import 'package:pdf_search_app/search.dart';
@@ -21,6 +22,7 @@ class FakeModel implements JsonModel {
     required String user,
     required Map<String, Object?> schema,
     required String effort,
+    bool fast = false,
   }) async => replies[calls++];
 }
 
@@ -57,15 +59,29 @@ Map<String, Object?> plan(String intent, String structure) => {
   'use_course_records': structure == 'roadmap',
 };
 
+Map<String, Object?> flow(String title) => {
+  'structure': 'flow',
+  'title': title,
+  'summary': '',
+  'advice': null,
+  'metrics': <Object?>[],
+  'nodes': [
+    n('a', 'onCreate', 'step', order: 0, doc: 1, page: 1, quote: '학습률'),
+    n('b', 'onStart', 'step', order: 1),
+  ],
+};
+
 void main() {
   late AppDb appDb;
   late AppStore store;
   FakeModel? model;
+  AiProvider? usedProvider;
 
   setUp(() {
     appDb = AppDb.inMemory();
     store = AppStore(appDb);
     model = null;
+    usedProvider = null;
   });
   tearDown(() => appDb.db.dispose());
 
@@ -75,7 +91,13 @@ void main() {
       library: PdfLibrary(appDb, storageDir: Directory.systemTemp),
       engine: SearchEngine(appDb),
       store: store,
-      modelFor: (_) => model!,
+      modelFor: (provider, _) {
+        usedProvider = provider;
+        return model!;
+      },
+      verifyKey: (provider, key) async => key == 'good-key'
+          ? const KeyCheck.ok()
+          : const KeyCheck.fail('API 키가 올바르지 않습니다.'),
     ),
   );
 
@@ -130,10 +152,37 @@ void main() {
       expect(find.text('API 키가 필요합니다'), findsOneWidget);
       await tester.tap(find.text('설정 열기'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('apiKeyField')), 'test-key');
-      await tester.tap(find.text('저장'));
+
+      // 틀린 키는 저장하지 않는다.
+      await tester.enterText(find.byKey(const Key('apiKeyField')), 'bad-key');
+      await tester.tap(find.text('적용하기'));
+      await tester.pumpAndSettle();
+      expect(find.text('API 키가 올바르지 않습니다.'), findsOneWidget);
+      expect(store.apiKey, isNull);
+
+      // OpenAI를 고르고 맞는 키를 넣으면 저장하고 제공자를 바꾼다.
+      await tester.tap(find.text('OpenAI'));
       await tester.pump();
-      expect(store.apiKey, 'test-key');
+      await tester.enterText(find.byKey(const Key('apiKeyField')), 'good-key');
+      await tester.tap(find.text('적용하기'));
+      await tester.pumpAndSettle();
+      expect(find.text('키를 확인했습니다.'), findsOneWidget);
+      expect(find.text('현재 사용 중: OpenAI (GPT)'), findsOneWidget);
+      expect(store.provider, AiProvider.openai);
+      expect(store.apiKey, 'good-key');
+      expect(store.keyFor(AiProvider.anthropic), isNull);
+    });
+
+    testWidgets('질문은 설정에서 고른 제공자의 키로 처리한다', (tester) async {
+      addDoc('강의', ['학습률']);
+      store
+        ..provider = AiProvider.openai
+        ..apiKey = 'k';
+      model = FakeModel([plan('process', 'flow'), flow('생명주기')]);
+      await tester.pumpWidget(app());
+      await ask(tester, '생명주기 순서');
+      expect(usedProvider, AiProvider.openai);
+      expect(find.text('생명주기'), findsOneWidget);
     });
 
     testWidgets('질문하면 개념 지도를 그리고 저장한다. 블록에서 자기 점검을 한다', (tester) async {
@@ -241,6 +290,95 @@ void main() {
       expect(find.text('미이수'), findsOneWidget);
       expect(find.text('목표'), findsOneWidget);
       expect(find.text('자바 프로그래밍을 먼저 들으세요.'), findsOneWidget);
+    });
+
+    testWidgets('같은 질문은 저장된 결과를 다시 쓰고, 새로 만들 수도 있다', (tester) async {
+      addDoc('강의', ['학습률']);
+      store.apiKey = 'k';
+      model = FakeModel([plan('process', 'flow'), flow('처음 결과')]);
+      await tester.pumpWidget(app());
+      await ask(tester, '생명주기 순서');
+      expect(find.text('처음 결과'), findsOneWidget);
+      expect(find.text('원문 근거 확인 1 / 1'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await ask(tester, '생명주기  순서');
+      expect(model!.calls, 2); // API를 다시 부르지 않았다
+      expect(find.textContaining('같은 질문으로 만든 결과'), findsOneWidget);
+
+      model!.replies.addAll([plan('process', 'flow'), flow('새 결과')]);
+      await tester.tap(find.text('새로 만들기'));
+      await tester.pumpAndSettle();
+      expect(find.text('새 결과'), findsOneWidget);
+      expect(find.textContaining('같은 질문으로 만든 결과'), findsNothing);
+      expect(store.maps().map((m) => m.structure.title), ['새 결과']);
+    });
+
+    testWidgets('결과 화면에서 일반 RAG와 나란히 비교한다', (tester) async {
+      addDoc('강의', ['생명주기 순서는 onCreate 다음 onStart, 학습률']);
+      store.apiKey = 'k';
+      model = FakeModel([
+        plan('process', 'flow'),
+        flow('생명주기'),
+        {'answer': 'onCreate 다음에 onStart가 호출됩니다.'},
+      ]);
+      await tester.pumpWidget(app());
+      await ask(tester, '생명주기 순서');
+      await tester.tap(find.byTooltip('일반 RAG와 비교'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('일반 RAG의 답'), findsOneWidget);
+      expect(find.text('onCreate 다음에 onStart가 호출됩니다.'), findsOneWidget);
+      expect(find.text('인용 1개 중 1개 원문 확인'), findsOneWidget);
+      expect(find.text('흐름도 · 블록 2개'), findsOneWidget);
+      expect(find.textContaining('참고한 원문: 강의 1쪽'), findsOneWidget);
+    });
+
+    testWidgets('결과 화면에서 근거 확인된 개념으로 퀴즈를 풀고 결과가 점검에 반영된다', (tester) async {
+      addDoc('강의', ['학습률이 크면 발산']);
+      store.apiKey = 'k';
+      model = FakeModel([
+        plan('process', 'flow'),
+        flow('생명주기'),
+        {
+          'questions': [
+            {
+              'concept': 'onCreate',
+              'type': 'ox',
+              'question': '학습률이 크면 발산할 수 있다.',
+              'choices': <String>[],
+              'answer_index': null,
+              'answer_bool': true,
+              'answer_text': null,
+              'explanation': '원문에 그렇게 나와요.',
+              'source_doc_id': 1,
+              'source_page': 1,
+              'quote': '학습률이 크면 발산',
+            },
+          ],
+        },
+      ]);
+      await tester.pumpWidget(app());
+      await ask(tester, '생명주기 순서');
+      await tester.tap(find.byTooltip('이 지도로 퀴즈'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('지도 퀴즈 1 / 1'), findsOneWidget);
+      final check = find.widgetWithText(FilledButton, '정답 확인');
+      expect(tester.widget<FilledButton>(check).onPressed, isNull);
+      await tester.tap(find.text('O'));
+      await tester.pump();
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      expect(find.text('✓ 정답이에요'), findsOneWidget);
+      expect(find.text('원문에서 이 구절을 확인했습니다'), findsOneWidget);
+      expect(find.text('근거: 강의 1쪽'), findsOneWidget);
+
+      await tester.tap(find.text('결과 보기'));
+      await tester.pumpAndSettle();
+      expect(find.text('1문제 중 1개 정답'), findsOneWidget);
+      expect(store.checks().single.source, 'quiz');
     });
 
     testWidgets('자료에서 못 찾으면 오류와 다시 시도 버튼을 보여 준다', (tester) async {

@@ -17,15 +17,27 @@ class ResultPage extends StatefulWidget {
     required this.viewBuilder,
     this.run,
     this.initial,
+    this.cachedAt,
     this.onDone,
+    this.onCompare,
+    this.onQuiz,
   }) : assert(run != null || initial != null);
 
   final String question;
   final StructureRunner? run;
   final KnowledgeStructure? initial;
 
+  /// 같은 질문으로 전에 만든 결과를 재사용했으면 그 시각. [run]이 있으면 새로 만들 수 있다.
+  final DateTime? cachedAt;
+
   /// 새로 만든 결과를 저장하는 곳.
   final void Function(KnowledgeStructure)? onDone;
+
+  /// 같은 질문을 일반 RAG로 돌려 비교하는 화면을 연다. 없으면 버튼을 숨긴다.
+  final void Function(KnowledgeStructure)? onCompare;
+
+  /// 결과의 근거 확인된 개념으로 퀴즈를 연다. 없으면 버튼을 숨긴다.
+  final void Function(KnowledgeStructure)? onQuiz;
   final StructureView Function(KnowledgeStructure) viewBuilder;
 
   @override
@@ -36,6 +48,7 @@ class _ResultPageState extends State<ResultPage> {
   KnowledgeStructure? _result;
   Progress _progress = const Progress(Stage.intent);
   String? _error;
+  late DateTime? _cachedAt = widget.cachedAt;
 
   @override
   void initState() {
@@ -46,6 +59,8 @@ class _ResultPageState extends State<ResultPage> {
 
   Future<void> _start() async {
     setState(() {
+      _result = null;
+      _cachedAt = null;
       _error = null;
       _progress = const Progress(Stage.intent);
     });
@@ -68,16 +83,80 @@ class _ResultPageState extends State<ResultPage> {
   Widget build(BuildContext context) {
     final r = _result;
     return Scaffold(
-      appBar: AppBar(title: Text(r?.kind.label ?? '답을 만드는 중')),
+      appBar: AppBar(
+        title: Text(r?.kind.label ?? '답을 만드는 중'),
+        actions: [
+          if (r != null &&
+              widget.onQuiz != null &&
+              r.nodes.any((n) => n.quoteVerified == true))
+            IconButton(
+              tooltip: '이 지도로 퀴즈',
+              icon: const Icon(Icons.quiz_outlined),
+              onPressed: () => widget.onQuiz!(r),
+            ),
+          if (r != null && widget.onCompare != null)
+            IconButton(
+              tooltip: '일반 RAG와 비교',
+              icon: const Icon(Icons.compare_arrows),
+              onPressed: () => widget.onCompare!(r),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: r != null
-            ? widget.viewBuilder(r)
+            ? Column(
+                children: [
+                  if (_cachedAt != null)
+                    _CachedBanner(
+                      at: _cachedAt!,
+                      onRefresh: widget.run == null ? null : _start,
+                    ),
+                  Expanded(child: widget.viewBuilder(r)),
+                ],
+              )
             : _ProgressView(
                 question: widget.question,
                 progress: _progress,
                 error: _error,
                 onRetry: _start,
               ),
+      ),
+    );
+  }
+}
+
+/// 저장된 결과를 재사용했다는 안내와 "새로 만들기".
+class _CachedBanner extends StatelessWidget {
+  const _CachedBanner({required this.at, required this.onRefresh});
+
+  final DateTime at;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+        child: Row(
+          children: [
+            Icon(Icons.history, size: 18, color: scheme.onSecondaryContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${at.month}월 ${at.day}일에 같은 질문으로 만든 결과입니다. '
+                '점검 표시가 바뀌었다면 새로 만들어 보세요.',
+                style: TextStyle(
+                  color: scheme.onSecondaryContainer,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+            if (onRefresh != null)
+              TextButton(onPressed: onRefresh, child: const Text('새로 만들기')),
+          ],
+        ),
       ),
     );
   }
@@ -131,7 +210,14 @@ class _ProgressView extends StatelessWidget {
               Stage.design when plan != null => plan.kind.label,
               Stage.queries when plan != null => plan.queries.join(' · '),
               Stage.retrieve when progress.found != null =>
-                '관련 원문 ${progress.found}곳 찾음',
+                '후보 ${progress.found}곳 찾음',
+              Stage.rerank when progress.rerank != null => switch (progress
+                  .rerank!) {
+                RerankOutcome.selected =>
+                  '${progress.found}곳 중 ${progress.kept}곳 선별',
+                RerankOutcome.skipped => '후보가 적어 모두 사용(${progress.kept}곳)',
+                RerankOutcome.failed => '선별 생략 · 검색 점수 순 ${progress.kept}곳 사용',
+              },
               _ => null,
             },
           ),

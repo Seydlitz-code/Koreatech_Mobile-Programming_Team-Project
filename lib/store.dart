@@ -155,6 +155,16 @@ class AppStore {
     _addColumn('concept_check', 'box', 'INTEGER NOT NULL DEFAULT 0');
     _addColumn('concept_check', 'due_at', 'INTEGER NOT NULL DEFAULT 0');
     _addColumn('concept_check', 'source', "TEXT NOT NULL DEFAULT 'self'");
+    // 문서를 지우면 점검 기록은 남기되 출처만 비운다(퀴즈가 지워진 문서를 찾지 않게).
+    _appDb.db.execute('''
+      UPDATE concept_check SET doc_id = NULL, source_page = NULL
+       WHERE doc_id IS NOT NULL AND doc_id NOT IN (SELECT id FROM document);
+      CREATE TRIGGER IF NOT EXISTS concept_check_doc_gone
+      AFTER DELETE ON document BEGIN
+        UPDATE concept_check SET doc_id = NULL, source_page = NULL
+         WHERE doc_id = old.id;
+      END;
+    ''');
     _fillCheckSources();
   }
 
@@ -432,12 +442,45 @@ class AppStore {
   void deleteQuizItem(int id) =>
       _appDb.db.execute('DELETE FROM quiz_item WHERE id = ?', [id]);
 
+  /// 점검 기록 하나를 [prev] 상태로 되돌린다. [prev]가 null이면 지운다.
+  /// 신고한 퀴즈 문제의 답을 없던 일로 만들 때 쓴다.
+  void restoreCheck(String label, CheckEntry? prev) {
+    final key = AppDb.compact(label);
+    if (prev == null) {
+      _appDb.db.execute('DELETE FROM concept_check WHERE key = ?', [key]);
+      return;
+    }
+    _appDb.db.execute(
+      'INSERT OR REPLACE INTO concept_check '
+      '(key, label, state, updated_at, doc_id, source_page, box, due_at, source) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        key,
+        prev.label,
+        prev.state.name,
+        prev.updatedAt.millisecondsSinceEpoch,
+        prev.docId,
+        prev.page,
+        prev.box,
+        prev.dueAt.millisecondsSinceEpoch,
+        prev.source,
+      ],
+    );
+  }
+
+  /// [label]의 현재 점검 기록.
+  CheckEntry? checkOf(String label) {
+    final key = AppDb.compact(label);
+    return checks().where((c) => c.key == key).firstOrNull;
+  }
+
   /// 퀴즈 답 하나를 기록하고 이해도·복습 일정을 바꾼다.
   ReviewChange answerQuiz(QuizQuestion q, bool correct, {DateTime? now}) {
     final t = now ?? DateTime.now();
     _appDb.db.execute(
+      // 지워진 문제(신고)를 가리키면 item_id 없이 남긴다.
       'INSERT INTO quiz_attempt (item_id, concept_key, correct, answered_at) '
-      'VALUES (?, ?, ?, ?)',
+      'VALUES ((SELECT id FROM quiz_item WHERE id = ?), ?, ?, ?)',
       [
         q.id,
         AppDb.compact(q.concept),

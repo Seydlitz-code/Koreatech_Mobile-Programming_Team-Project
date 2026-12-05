@@ -249,6 +249,75 @@ void main() {
       );
     });
 
+    test('앞쪽 개념을 자료에서 못 찾으면 건너뛰고, 지워진 출처는 버린다', () async {
+      final doc = addDoc('강의', ['학습률이 너무 크면 발산한다']);
+      final model = FakeModel([
+        {
+          'questions': [q('ox', yes: true, doc: doc.id)],
+        },
+      ]);
+      final out =
+          await QuizMaker(
+            model: model,
+            appDb: appDb,
+            engine: engine,
+            store: store,
+          ).prepare(
+            [
+              for (final c in ['양자역학', '상대성이론', '광합성작용', '세포분열', '화학결합'])
+                QuizTarget(c),
+              QuizTarget('학습률', docId: doc.id + 99, page: 3),
+            ],
+            [doc],
+          );
+
+      expect(out.single.concept, '학습률');
+    });
+
+    test('신고한 문제의 답은 점검 기록에서 되돌리고, 다시 답해도 오류가 없다', () {
+      final doc = addDoc('강의', ['학습률']);
+      final saved = QuizQuestion(
+        concept: '학습률',
+        type: QuizType.ox,
+        question: 'q',
+        answer: 'true',
+        explanation: '',
+        quote: '학습률',
+        docId: doc.id,
+        page: 1,
+      );
+      final item = saved.withId(store.saveQuizItem(saved));
+
+      final before = store.checkOf('학습률');
+      expect(before, isNull);
+      store.answerQuiz(item, false);
+      expect(store.checkOf('학습률'), isNotNull);
+      store.deleteQuizItem(item.id!);
+      store.restoreCheck('학습률', before);
+      expect(store.checks(), isEmpty);
+
+      // 이미 지운 문제를 가리켜도 기록은 남는다(외래 키 오류 없음).
+      expect(() => store.answerQuiz(item, true), returnsNormally);
+
+      // 이전 기록이 있으면 그 상태로 되돌린다.
+      final prev = store.checkOf('학습률')!;
+      store.answerQuiz(item, false);
+      store.restoreCheck('학습률', prev);
+      final now = store.checkOf('학습률')!;
+      expect(now.state, prev.state);
+      expect(now.box, prev.box);
+      expect(now.dueAt, prev.dueAt);
+    });
+
+    test('문서를 지우면 점검 기록의 출처도 비운다', () {
+      final doc = addDoc('강의', ['학습률']);
+      store.recordQuizResult('학습률', true, docId: doc.id, page: 1);
+      expect(store.checks().single.docId, doc.id);
+      appDb.db.execute('DELETE FROM document WHERE id = ?', [doc.id]);
+      expect(store.checks().single.docId, isNull);
+      expect(store.checks().single.page, isNull);
+    });
+
     test('답하면 이해도와 복습 일정이 바뀐다', () {
       final doc = addDoc('강의', ['학습률']);
       const item = QuizQuestion(

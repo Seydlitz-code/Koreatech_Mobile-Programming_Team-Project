@@ -101,8 +101,12 @@ class _QuizPageState extends State<QuizPage> {
 
   QuizQuestion get _q => _questions![_i];
 
+  /// 지금 문제에 답하기 전의 점검 기록. 신고하면 이 상태로 되돌린다.
+  CheckEntry? _before;
+
   void _check() {
     final correct = _q.grade(_response!);
+    _before = widget.store.checkOf(_q.concept);
     final change = widget.store.answerQuiz(_q, correct);
     setState(() {
       _checked = true;
@@ -122,6 +126,11 @@ class _QuizPageState extends State<QuizPage> {
   /// "이 문제 이상해요": 지우고 다음 문제로. 결과에는 넣지 않는다.
   void _report() {
     final q = _q;
+    if (_checked) {
+      // 이미 채점했으면 그 답과 이해도 변화를 없던 일로 한다.
+      _results.removeLast();
+      widget.store.restoreCheck(q.concept, _before);
+    }
     if (q.id != null) widget.store.deleteQuizItem(q.id!);
     ScaffoldMessenger.of(
       context,
@@ -183,6 +192,7 @@ class _QuizPageState extends State<QuizPage> {
               )
             : null,
       ),
+      bottomNavigationBar: asking ? _bottomBar(context) : null,
       body: SafeArea(
         child: qs == null
             ? _preparing(context)
@@ -235,7 +245,6 @@ class _QuizPageState extends State<QuizPage> {
 
   Widget _question(BuildContext context) {
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final q = _q;
     final correct = _checked ? _results.last.$2 : null;
     return Column(
@@ -273,45 +282,60 @@ class _QuizPageState extends State<QuizPage> {
             ],
           ),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: cs.surface,
-            border: Border(top: BorderSide(color: cs.outlineVariant)),
+      ],
+    );
+  }
+
+  /// 하단 고정 버튼 줄. Scaffold 아래에 두어 스낵바가 그 위에 뜨게 한다.
+  Widget _bottomBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SafeArea(
+      top: false,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: cs.surface,
+          border: Border(top: BorderSide(color: cs.outlineVariant)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.screen,
+            AppSpace.md,
+            AppSpace.screen,
+            AppSpace.md,
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.screen,
-              AppSpace.md,
-              AppSpace.screen,
-              AppSpace.md,
-            ),
-            child: Row(
-              children: [
-                TextButton.icon(
+          child: Row(
+            children: [
+              Flexible(
+                child: TextButton.icon(
                   onPressed: _report,
                   icon: const Icon(Icons.flag_outlined, size: 18),
-                  label: const Text('이 문제 이상해요'),
+                  label: const Text(
+                    '이 문제 이상해요',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const Spacer(),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 132),
-                  child: !_checked
-                      ? FilledButton(
-                          onPressed: _response == null ? null : _check,
-                          child: const Text('정답 확인'),
-                        )
-                      : FilledButton(
-                          onPressed: _next,
-                          child: Text(
-                            _i + 1 >= _questions!.length ? '결과 보기' : '다음 문제',
-                          ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              const Spacer(),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 112),
+                child: !_checked
+                    ? FilledButton(
+                        onPressed: _response == null ? null : _check,
+                        child: const Text('정답 확인'),
+                      )
+                    : FilledButton(
+                        onPressed: _next,
+                        child: Text(
+                          _i + 1 >= _questions!.length ? '결과 보기' : '다음 문제',
                         ),
-                ),
-              ],
-            ),
+                      ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 

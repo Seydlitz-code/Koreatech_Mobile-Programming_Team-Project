@@ -145,7 +145,7 @@ class QuizMaker {
     math.Random? random,
   }) async {
     final rnd = random ?? math.Random();
-    final picked = targets.take(maxConcepts).toList();
+    final picked = _pick(targets, docs);
     if (picked.isEmpty) throw PipelineException('퀴즈로 낼 개념이 없습니다.');
     onStage?.call(QuizStage.pick, picked.map((t) => t.label).join(' · '));
 
@@ -188,6 +188,27 @@ class QuizMaker {
       if (!added) break;
     }
     return out;
+  }
+
+  /// 문제를 낼 수 있는 개념을 앞에서부터 [maxConcepts]개 고른다.
+  /// 저장된 문제가 있거나 지금 있는 자료에서 찾히는 개념만 쓰고,
+  /// 지워진 문서를 가리키는 출처는 버린다. 쓸 만한 게 없으면 앞의 것을 그대로 쓴다.
+  List<QuizTarget> _pick(List<QuizTarget> targets, List<PdfDoc> docs) {
+    final live = {for (final d in docs) d.id};
+    final usable = <QuizTarget>[];
+    for (final t in targets) {
+      if (usable.length >= maxConcepts) break;
+      final target = t.docId == null || live.contains(t.docId)
+          ? t
+          : QuizTarget(t.label);
+      final ok =
+          store.quizItems([t.label]).isNotEmpty ||
+          engine
+              .search(t.label, docId: target.docId, limit: 3)
+              .any((h) => live.contains(h.docId));
+      if (ok) usable.add(target);
+    }
+    return usable.isEmpty ? targets.take(maxConcepts).toList() : usable;
   }
 
   Future<List<QuizQuestion>> _make(

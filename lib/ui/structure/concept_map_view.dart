@@ -27,7 +27,7 @@ class ConceptMapView extends StatefulWidget {
   final Set<String>? initialCollapsed;
 
   static const nodeW = 112.0;
-  static const nodeH = 48.0;
+  static const nodeH = 56.0; // 13sp 두 줄 + 위아래 여백
   static const gapX = 12.0;
   static const gapY = 52.0;
   static const pad = 16.0;

@@ -75,7 +75,12 @@ class _StructureViewState extends State<StructureView> {
         store: widget.store,
         onOpenSource: doc == null || node.sourcePage == null
             ? null
-            : () => widget.onOpenSource(doc, node.sourcePage!, node.quote),
+            // 확인된 인용만 뷰어에서 강조한다(없는 구절은 찾을 수 없다).
+            : () => widget.onOpenSource(
+                doc,
+                node.sourcePage!,
+                node.quoteVerified == true ? node.quote : null,
+              ),
         onAsk: widget.onAsk,
       ),
     );
@@ -108,6 +113,10 @@ class _StructureViewState extends State<StructureView> {
             s.summary,
             style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
           ),
+        ],
+        if (s.quoteCheck.total > 0) ...[
+          const SizedBox(height: 8),
+          _QuoteCheck(s.quoteCheck.verified, s.quoteCheck.total),
         ],
         const SizedBox(height: 16),
         switch (s.kind) {
@@ -151,6 +160,38 @@ class _StructureViewState extends State<StructureView> {
         Text(
           '블록을 누르면 설명과 원문 근거를 볼 수 있어요.',
           style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+        ),
+      ],
+    );
+  }
+}
+
+/// 원문 근거 검증 결과 한 줄. 일반 RAG와 달리 환각을 숫자로 보여 준다.
+class _QuoteCheck extends StatelessWidget {
+  const _QuoteCheck(this.verified, this.total);
+
+  final int verified;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final all = verified == total;
+    final color = all ? knownColor : scheme.error;
+    return Row(
+      children: [
+        Icon(
+          all ? Icons.verified_outlined : Icons.report_outlined,
+          size: 18,
+          color: color,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            '원문 근거 확인 $verified / $total'
+            '${all ? '' : ' · 나머지는 블록 설명에 “근거 미확인”으로 표시'}',
+            style: TextStyle(color: color, fontSize: 13),
+          ),
         ),
       ],
     );

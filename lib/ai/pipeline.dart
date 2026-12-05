@@ -1,4 +1,5 @@
 import '../db.dart';
+import '../indexer.dart';
 import '../library.dart';
 import '../search.dart';
 import '../store.dart';
@@ -54,6 +55,13 @@ class Excerpt {
   final double score;
 }
 
+/// 비교용 일반 RAG의 결과: 질문 그대로 검색한 조각과 문장 답변.
+class BaselineAnswer {
+  const BaselineAnswer({required this.answer, required this.excerpts});
+  final String answer;
+  final List<Excerpt> excerpts;
+}
+
 /// 질문 → (LLM) 의도·구조·검색어 → (로컬) 문서 검색 → (LLM) 구조화.
 class StructuredSearch {
   StructuredSearch({
@@ -89,6 +97,7 @@ class StructuredSearch {
         user: Prompts.planUser(question, searchable),
         schema: Schemas.plan,
         effort: 'low',
+        fast: true, // 분류는 작은 모델로 충분하다
       ),
     );
 
@@ -114,7 +123,7 @@ class StructuredSearch {
       schema: Schemas.structure,
       effort: 'medium',
     );
-    final KnowledgeStructure result;
+    KnowledgeStructure result;
     try {
       result = KnowledgeStructure.fromJson(raw);
     } on Object {
@@ -123,6 +132,12 @@ class StructuredSearch {
     if (result.nodes.isEmpty) {
       throw PipelineException('자료에서 구조로 정리할 내용을 찾지 못했습니다.');
     }
+    result = verifyQuotes(result, excerpts);
+    if (result.kind == StructureKind.plan) {
+      result = result.copyWith(
+        metrics: courseMetrics(result.metrics, store.courses()),
+      );
+    }
 
     onProgress?.call(
       Progress(Stage.render, plan: plan, found: excerpts.length),
@@ -130,9 +145,39 @@ class StructuredSearch {
     return result;
   }
 
+  /// 비교용 일반 RAG: 질문 문장을 그대로 검색해 상위 [baselineExcerpts]개 조각을 넣고
+  /// 문장으로 답한다. 의도 분석, 구조 설계, 검색어 생성, 인용 검증이 없다.
+  static const baselineExcerpts = 6;
+
+  Future<BaselineAnswer> runBaseline(String question, List<PdfDoc> docs) async {
+    final searchable = docs.where((d) => d.indexedPages > 0).toList();
+    if (searchable.isEmpty) {
+      throw PipelineException('먼저 자료함에 PDF를 등록해 주세요.');
+    }
+    final excerpts = retrieve([question], searchable, limit: baselineExcerpts);
+    if (excerpts.isEmpty) {
+      throw PipelineException('질문 문장 그대로는 자료에서 관련 내용을 찾지 못했습니다.');
+    }
+    final raw = await model.complete(
+      system: Prompts.baselineSystem,
+      user: Prompts.baselineUser(question, excerpts),
+      schema: Prompts.baselineSchema,
+      effort: 'medium',
+    );
+    final answer = raw['answer'];
+    if (answer is! String || answer.trim().isEmpty) {
+      throw PipelineException('답변을 받지 못했습니다. 다시 시도해 주세요.');
+    }
+    return BaselineAnswer(answer: answer.trim(), excerpts: excerpts);
+  }
+
   /// 검색어마다 기존 엔진으로 찾고, 청크 단위로 합쳐 점수 순으로 자른다.
   /// 여러 단어 검색어가 아무것도 못 찾으면 단어 하나씩 다시 찾는다.
-  List<Excerpt> retrieve(List<String> queries, List<PdfDoc> docs) {
+  List<Excerpt> retrieve(
+    List<String> queries,
+    List<PdfDoc> docs, {
+    int limit = maxExcerpts,
+  }) {
     final titles = {for (final d in docs) d.id: d.title};
     final best = <int, SearchHit>{};
     void add(List<SearchHit> hits) {
@@ -157,7 +202,7 @@ class StructuredSearch {
     final top = best.values.toList()
       ..sort((a, b) => b.score.compareTo(a.score));
     return [
-      for (final h in top.take(maxExcerpts))
+      for (final h in top.take(limit))
         Excerpt(
           chunkId: h.chunkId,
           docId: h.docId,
@@ -169,6 +214,70 @@ class StructuredSearch {
     ];
   }
 
+  /// 인용문이 실제 원문에 있는지 확인한다(띄어쓰기·대소문자 무시).
+  /// 노드가 가리킨 쪽에 없으면 다른 근거 조각의 쪽에서 찾아 출처를 고치고,
+  /// 어디에도 없으면 "근거 미확인"으로 표시한다.
+  KnowledgeStructure verifyQuotes(
+    KnowledgeStructure s,
+    List<Excerpt> excerpts,
+  ) {
+    final pages = <(int, int), String>{};
+    String page(int doc, int no) =>
+        pages.putIfAbsent((doc, no), () => _pageCompact(doc, no));
+
+    final candidates = {for (final e in excerpts) (e.docId, e.page)};
+    final nodes = <StructureNode>[];
+    for (final n in s.nodes) {
+      final q = n.quote == null ? '' : AppDb.compact(n.quote!);
+      if (q.isEmpty) {
+        nodes.add(n);
+        continue;
+      }
+      final own = n.sourceDocId != null && n.sourcePage != null
+          ? (n.sourceDocId!, n.sourcePage!)
+          : null;
+      if (own != null && page(own.$1, own.$2).contains(q)) {
+        nodes.add(n.copyWith(quoteVerified: true));
+        continue;
+      }
+      final moved = candidates
+          .where((c) => c != own && page(c.$1, c.$2).contains(q))
+          .firstOrNull;
+      nodes.add(
+        moved == null
+            ? n.copyWith(quoteVerified: false)
+            : n.copyWith(
+                sourceDocId: moved.$1,
+                sourcePage: moved.$2,
+                quoteVerified: true,
+              ),
+      );
+    }
+    return s.copyWith(nodes: nodes);
+  }
+
+  /// 한 쪽의 청크를 겹침을 빼고 이어 붙인 compact 문자열.
+  /// 인용이 청크 경계에 걸쳐 있어도 찾을 수 있다.
+  String _pageCompact(int docId, int pageNo) {
+    final rows = appDb.db.select(
+      'SELECT text FROM chunk WHERE doc_id = ? AND page_no = ? ORDER BY id',
+      [docId, pageNo],
+    );
+    final buf = StringBuffer();
+    String? prev;
+    for (final r in rows) {
+      var t = r['text'] as String;
+      const o = PdfIndexer.chunkOverlap;
+      if (prev != null && prev.length > o) {
+        final tail = prev.substring(prev.length - o);
+        if (t.startsWith(tail)) t = t.substring(o);
+      }
+      buf.write(t);
+      prev = r['text'] as String;
+    }
+    return AppDb.compact(buf.toString());
+  }
+
   String _chunkText(int chunkId) {
     final rows = appDb.db.select('SELECT text FROM chunk WHERE id = ?', [
       chunkId,
@@ -176,6 +285,40 @@ class StructuredSearch {
     return rows.isEmpty ? '' : rows.first['text'] as String;
   }
 }
+
+/// 졸업요건 영역별 이수 학점을 이수 내역에서 직접 더한다(LLM이 숫자를 지어내지 않게).
+///
+/// 영역 이름에 "총·전체·졸업"이 있으면 딴 학점 전부, 아니면 이수구분이 영역 이름으로
+/// 시작하거나 영역 이름이 이수구분으로 시작하는 과목만 더한다
+/// ("전공" ← 전공필수·전공선택, "전공필수" ← 전공필수).
+List<Metric> courseMetrics(List<Metric> metrics, List<CourseRecord> courses) {
+  final passed = courses.where((c) => c.passed).toList();
+  return [
+    for (final m in metrics)
+      Metric(
+        label: m.label,
+        required: m.required,
+        computed: true,
+        current: () {
+          final key = AppDb.compact(m.label);
+          final all = RegExp('총|전체|졸업').hasMatch(key);
+          var sum = 0.0;
+          for (final c in passed) {
+            final cat = AppDb.compact(c.category);
+            if (all ||
+                cat.isNotEmpty &&
+                    (cat.startsWith(key) || key.startsWith(cat))) {
+              sum += c.credits;
+            }
+          }
+          return sum;
+        }(),
+      ),
+  ];
+}
+
+String _num(double v) =>
+    v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
 /// 프롬프트. 처음부터 시각화할 구조를 정하고, 그 구조에 맞는 JSON만 받는다.
 abstract final class Prompts {
@@ -226,7 +369,9 @@ title: 결과 화면 제목. 15자 이내의 명사구.''';
 - roadmap: course 노드만. group은 개설 학기("1학년 1학기" 형식), order는 시간 순.
   질문한 과목은 status goal, 선수과목은 이수 내역에 있으면 done(F 제외) 없으면 todo,
   필수는 아니지만 알면 좋은 과목은 recommended.
-- plan: metrics에 졸업요건 영역별 이수 학점(current)과 필요 학점(required).
+- plan: metrics에 원문 졸업요건의 영역별 필요 학점(required).
+  label은 이수구분 이름(전공필수, 전공선택, 교양필수, 교양선택 등) 또는 "졸업 총학점".
+  current는 0으로 둔다. 앱이 학생의 이수 내역으로 직접 계산한다.
   F 또는 C+ 이하 과목은 role retake, group "재수강", detail에 이유와 추천 시기.
   남은 학기 추천 과목은 role course, group은 학기 이름, status todo.''';
 
@@ -245,8 +390,10 @@ title: 결과 화면 제목. 15자 이내의 명사구.''';
       buf.writeln('학생의 이수 내역:');
       for (final c in courses) {
         final extra = [
-          if (c.grade.isNotEmpty) c.grade,
+          c.grade.isNotEmpty ? c.grade : '수강 중',
           if (c.term.isNotEmpty) c.term,
+          if (c.category.isNotEmpty) c.category,
+          if (c.credits > 0) '${_num(c.credits)}학점',
         ].join(', ');
         buf.writeln('- ${c.name}${extra.isEmpty ? '' : ' ($extra)'}');
       }
@@ -265,4 +412,33 @@ title: 결과 화면 제목. 15자 이내의 명사구.''';
     }
     return buf.toString();
   }
+
+  // ---- 비교용 일반 RAG ----
+
+  static const baselineSystem = '''
+너는 PDF 원문 조각을 근거로 학생의 질문에 답한다.
+원문 조각에 있는 내용만 써서 한국어 문장으로 답한다. 근거가 없으면 모른다고 답한다.''';
+
+  static String baselineUser(String question, List<Excerpt> excerpts) {
+    final buf = StringBuffer()
+      ..writeln('질문: $question')
+      ..writeln()
+      ..writeln('원문 조각:');
+    for (final e in excerpts) {
+      buf
+        ..writeln('[${e.docTitle} · ${e.page}쪽]')
+        ..writeln(e.text.trim())
+        ..writeln();
+    }
+    return buf.toString();
+  }
+
+  static final baselineSchema = <String, Object?>{
+    'type': 'object',
+    'additionalProperties': false,
+    'required': ['answer'],
+    'properties': {
+      'answer': {'type': 'string'},
+    },
+  };
 }

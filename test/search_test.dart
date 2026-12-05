@@ -34,6 +34,27 @@ void main() {
     test('단일 토큰이 일치하면 비율과 근접도 점수를 준다', () {
       expect(SearchEngine.scoreCompact(['공학'], '공학'), 2.0);
     });
+
+    test('한 단어 검색도 여러 번 나온 쪽을 더 높게 친다', () {
+      final once = SearchEngine.scoreCompact(['학습률'], '학습률이크면');
+      final thrice = SearchEngine.scoreCompact(['학습률'], '학습률학습률x학습률');
+      expect(thrice, greaterThan(once));
+      expect(thrice, lessThan(2.5)); // 빈도 가산은 0.5 미만
+    });
+
+    test('원문에 그대로 없으면 조사를 떼고 찾는다', () {
+      expect(SearchEngine.scoreCompact(['선수과목은'], '모바일선수과목:자바'), 2.0);
+      expect(SearchEngine.scoreCompact(['모바일', '선수과목은'], '모바일선수과목'), 4.0);
+    });
+  });
+
+  group('SearchEngine.stem', () {
+    test('끝 조사를 떼되 두 글자 미만이 되면 그대로 둔다', () {
+      expect(SearchEngine.stem('선수과목은'), '선수과목');
+      expect(SearchEngine.stem('졸업요건에서'), '졸업요건');
+      expect(SearchEngine.stem('경로'), '경로');
+      expect(SearchEngine.stem('ViewModel'), 'ViewModel');
+    });
   });
 
   group('SearchEngine.makeSnippet', () {

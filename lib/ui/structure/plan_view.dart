@@ -61,6 +61,15 @@ class PlanView extends StatelessWidget {
                         ],
                       ),
                     ),
+                  if (s.metrics.any((m) => m.computed))
+                    Text(
+                      '이수 학점은 내 이수 내역(성적이 있는 과목)으로 앱이 계산했고, '
+                      '필요 학점은 자료에서 가져왔습니다.',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
                 ],
               ),
             ),

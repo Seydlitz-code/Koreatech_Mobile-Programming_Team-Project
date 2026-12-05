@@ -81,6 +81,7 @@ class StructureNode {
     this.sourceDocId,
     this.sourcePage,
     this.quote,
+    this.quoteVerified,
   });
 
   final String id;
@@ -105,6 +106,29 @@ class StructureNode {
   /// 원문에서 그대로 옮긴 짧은 인용.
   final String? quote;
 
+  /// 앱이 [quote]를 실제 원문에서 찾았는지. 검사 전이거나 인용이 없으면 null.
+  /// LLM 스키마에는 없고 앱이 채운다.
+  final bool? quoteVerified;
+
+  StructureNode copyWith({
+    int? sourceDocId,
+    int? sourcePage,
+    bool? quoteVerified,
+  }) => StructureNode(
+    id: id,
+    label: label,
+    role: role,
+    parentId: parentId,
+    group: group,
+    order: order,
+    status: status,
+    detail: detail,
+    sourceDocId: sourceDocId ?? this.sourceDocId,
+    sourcePage: sourcePage ?? this.sourcePage,
+    quote: quote,
+    quoteVerified: quoteVerified ?? this.quoteVerified,
+  );
+
   factory StructureNode.fromJson(Map<String, Object?> j) => StructureNode(
     id: j['id'] as String,
     label: j['label'] as String,
@@ -117,6 +141,7 @@ class StructureNode {
     sourceDocId: (j['source_doc_id'] as num?)?.toInt(),
     sourcePage: (j['source_page'] as num?)?.toInt(),
     quote: _nonEmpty(j['quote']),
+    quoteVerified: j['quote_verified'] as bool?,
   );
 
   Map<String, Object?> toJson() => {
@@ -131,6 +156,7 @@ class StructureNode {
     'source_doc_id': sourceDocId,
     'source_page': sourcePage,
     'quote': quote,
+    'quote_verified': ?quoteVerified,
   };
 }
 
@@ -140,11 +166,15 @@ class Metric {
     required this.label,
     required this.current,
     required this.required,
+    this.computed = false,
   });
 
   final String label;
   final double current;
   final double required;
+
+  /// [current]를 LLM이 아니라 앱이 이수 내역으로 계산했는지.
+  final bool computed;
 
   double get ratio =>
       required <= 0 ? 0 : (current / required).clamp(0, 1).toDouble();
@@ -153,12 +183,14 @@ class Metric {
     label: j['label'] as String,
     current: (j['current'] as num).toDouble(),
     required: (j['required'] as num).toDouble(),
+    computed: j['computed'] as bool? ?? false,
   );
 
   Map<String, Object?> toJson() => {
     'label': label,
     'current': current,
     'required': required,
+    if (computed) 'computed': true,
   };
 }
 
@@ -180,6 +212,17 @@ class KnowledgeStructure {
 
   /// "먼저 할 일" 같은 한 줄 조언.
   final String? advice;
+
+  /// 인용이 있는 노드 중 원문에서 확인된 수와 전체 수.
+  ({int verified, int total}) get quoteCheck {
+    final quoted = nodes.where(
+      (n) => n.quote != null && n.quoteVerified != null,
+    );
+    return (
+      verified: quoted.where((n) => n.quoteVerified!).length,
+      total: quoted.length,
+    );
+  }
 
   StructureNode? byId(String id) {
     for (final n in nodes) {
@@ -236,6 +279,18 @@ class KnowledgeStructure {
       advice: _nonEmpty(j['advice']),
     );
   }
+
+  KnowledgeStructure copyWith({
+    List<StructureNode>? nodes,
+    List<Metric>? metrics,
+  }) => KnowledgeStructure(
+    kind: kind,
+    title: title,
+    summary: summary,
+    nodes: nodes ?? this.nodes,
+    metrics: metrics ?? this.metrics,
+    advice: advice,
+  );
 
   Map<String, Object?> toJson() => {
     'structure': kind.wire,

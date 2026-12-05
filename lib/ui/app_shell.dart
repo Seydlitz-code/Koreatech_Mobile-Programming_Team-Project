@@ -2,6 +2,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/claude_client.dart';
+import '../ai/provider.dart';
+import '../ai/provider.dart' as ai show verifyKey;
 import '../ai/pipeline.dart';
 import '../ai/structure.dart';
 import '../db.dart';
@@ -11,6 +13,7 @@ import '../store.dart';
 import 'ask_tab.dart';
 import 'check_tab.dart';
 import 'common.dart';
+import 'compare_page.dart';
 import 'document_tab.dart';
 import 'maps_tab.dart';
 import 'result_page.dart';
@@ -29,7 +32,8 @@ class AppShell extends StatefulWidget {
     required this.library,
     required this.engine,
     required this.store,
-    this.modelFor = _claude,
+    this.modelFor = _client,
+    this.verifyKey = ai.verifyKey,
   });
 
   final AppDb appDb;
@@ -37,10 +41,14 @@ class AppShell extends StatefulWidget {
   final SearchEngine engine;
   final AppStore store;
 
-  /// API 키로 LLM 클라이언트를 만든다. 테스트에서 가짜로 바꾼다.
-  final JsonModel Function(String apiKey) modelFor;
+  /// 선택한 제공자와 키로 LLM 클라이언트를 만든다. 테스트에서 가짜로 바꾼다.
+  final JsonModel Function(AiProvider provider, String apiKey) modelFor;
 
-  static JsonModel _claude(String apiKey) => ClaudeClient(apiKey: apiKey);
+  /// 설정에서 키가 맞는지 확인한다. 테스트에서 가짜로 바꾼다.
+  final KeyVerifier verifyKey;
+
+  static JsonModel _client(AiProvider provider, String apiKey) =>
+      provider.client(apiKey);
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -161,15 +169,32 @@ class _AppShellState extends State<AppShell> {
 
   // ---- 질문과 결과 ----
 
+  String get _docsKey => AppStore.docsKeyOf([
+    for (final d in _docs)
+      if (d.indexedPages > 0) (id: d.id, pages: d.indexedPages),
+  ]);
+
   Future<void> _ask(String question) async {
     final key = widget.store.apiKey;
+    final cached = widget.store.findMap(question, _docsKey);
+    if (cached != null) {
+      // 같은 질문·같은 자료면 저장된 결과를 바로 보여 주고, 원하면 새로 만든다.
+      await _pushResult(
+        question,
+        initial: cached.structure,
+        cachedAt: cached.createdAt,
+        run: key == null ? null : _runner(key, question),
+      );
+      return;
+    }
     if (key == null) {
       final go = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('API 키가 필요합니다'),
           content: const Text(
-            '질문을 구조로 정리하려면 Claude API 키가 필요합니다. 설정에서 입력해 주세요.',
+            '질문을 구조로 정리하려면 AI API 키가 필요합니다. '
+            '설정에서 Anthropic 또는 OpenAI를 고르고 키를 입력해 주세요.',
           ),
           actions: [
             TextButton(
@@ -186,17 +211,18 @@ class _AppShellState extends State<AppShell> {
       if (go == true) await _openSettings();
       return;
     }
-    final search = StructuredSearch(
-      model: widget.modelFor(key),
-      appDb: widget.appDb,
-      engine: widget.engine,
-      store: widget.store,
-    );
-    await _pushResult(
-      question,
-      run: (onProgress) => search.run(question, _docs, onProgress: onProgress),
-    );
+    await _pushResult(question, run: _runner(key, question));
   }
+
+  StructuredSearch _search(String key) => StructuredSearch(
+    model: widget.modelFor(widget.store.provider, key),
+    appDb: widget.appDb,
+    engine: widget.engine,
+    store: widget.store,
+  );
+
+  StructureRunner _runner(String key, String question) =>
+      (onProgress) => _search(key).run(question, _docs, onProgress: onProgress);
 
   Future<void> _openMap(SavedMap m) =>
       _pushResult(m.question, initial: m.structure);
@@ -205,20 +231,28 @@ class _AppShellState extends State<AppShell> {
     String question, {
     StructureRunner? run,
     KnowledgeStructure? initial,
+    DateTime? cachedAt,
   }) async {
     if (!mounted) return;
+    final docsKey = _docsKey;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ResultPage(
           question: question,
           run: run,
           initial: initial,
-          onDone: (s) => widget.store.saveMap(question, s),
+          cachedAt: cachedAt,
+          onDone: (s) => widget.store.saveMap(question, s, docsKey: docsKey),
+          onCompare: (s) => _compare(question, s),
           viewBuilder: (s) => StructureView(
             structure: s,
             docs: _docs,
             store: widget.store,
-            onOpenSource: (doc, page, _) => _open(doc, page: page),
+            onOpenSource: (doc, page, quote) => _open(
+              doc,
+              page: page,
+              terms: quote == null ? const [] : [AppDb.compact(quote)],
+            ),
             onAsk: _ask,
           ),
         ),
@@ -227,10 +261,28 @@ class _AppShellState extends State<AppShell> {
     if (mounted) setState(() {}); // 최근 지도, 점검 목록 갱신
   }
 
+  void _compare(String question, KnowledgeStructure s) {
+    final key = widget.store.apiKey;
+    if (key == null) {
+      _showMessage('비교하려면 설정에서 API 키를 입력해 주세요.');
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ComparePage(
+          question: question,
+          structure: s,
+          runBaseline: () => _search(key).runBaseline(question, _docs),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openSettings() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsPage(store: widget.store),
+        builder: (_) =>
+            SettingsPage(store: widget.store, verify: widget.verifyKey),
       ),
     );
     if (mounted) setState(() {});

@@ -2,7 +2,7 @@
 
 강의자료·대학요람 PDF를 등록하고 질문하면, 답을 질문에 맞는 구조(개념 지도, 원인·해결 트리, 흐름도, 이수 로드맵, 학기 계획표)로 보여 주는 Android 앱
 키워드 검색은 어순이나 띄어쓰기가 원문과 달라도 찾아줍니다. (`공학 융합계열` ↔ `융합 공학 계열`)
-화면 설계 초안: `docs/design/app-draft.html`
+화면 설계 초안: `docs/design/app-draft.html` · UI 재디자인 시안: `docs/design/redesign.html`
 
 ## 질문 처리 방식
 
@@ -66,7 +66,8 @@ AI는 [홈 → 설정]에서 Anthropic(Claude) 또는 OpenAI(GPT) 중 하나를 
 | `lib/ui/settings_page.dart`, `courses_page.dart` | API 키, 내 이수 내역(성적·학기·학점·이수구분) 입력 |
 | `lib/ui/search_tab.dart` | 검색 탭: 검색창, 검색 결과 카드 |
 | `lib/ui/document_tab.dart` | 자료함 탭: 문서 목록, 이어서 색인, 삭제 |
-| `lib/ui/common.dart` | 탭들이 같이 쓰는 위젯(제목, 진행률, 빈 화면) |
+| `lib/ui/theme.dart` | 앱 테마: 색 역할(코발트 인디고), 글자 6단계, 부품 모양, 이해도 색(`StudyColors`) |
+| `lib/ui/common.dart` | 같이 쓰는 위젯(제목, 묶음 카드, 알약, 근거 블록, 단계 표시, 분할 진행 막대, 오류 카드) |
 | `lib/ui/viewer_page.dart` | PDF 뷰어: 검색 결과의 쪽으로 이동, 검색어 강조 |
 | `lib/ui/highlighted_text.dart` | 미리보기에서 일치 부분 강조 |
 | `pubspec.yaml` | 패키지 목록 |

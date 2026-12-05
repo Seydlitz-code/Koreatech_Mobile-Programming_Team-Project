@@ -335,6 +335,7 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final onAdd = _job == null ? _addPdf : null;
     final store = widget.store;
+    final due = store.dueChecks().length;
     return Scaffold(
       body: SafeArea(
         child: IndexedStack(
@@ -388,26 +389,34 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),
             label: '홈',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.hub_outlined),
             selectedIcon: Icon(Icons.hub),
             label: '지도',
           ),
-          NavigationDestination(icon: Icon(Icons.search), label: '검색'),
-          NavigationDestination(
+          const NavigationDestination(icon: Icon(Icons.search), label: '검색'),
+          const NavigationDestination(
             icon: Icon(Icons.folder_outlined),
             selectedIcon: Icon(Icons.folder),
             label: '자료함',
           ),
           NavigationDestination(
-            icon: Icon(Icons.fact_check_outlined),
-            selectedIcon: Icon(Icons.fact_check),
+            icon: Badge(
+              isLabelVisible: due > 0,
+              label: Text('$due'),
+              child: const Icon(Icons.fact_check_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: due > 0,
+              label: Text('$due'),
+              child: const Icon(Icons.fact_check),
+            ),
             label: '점검',
           ),
         ],

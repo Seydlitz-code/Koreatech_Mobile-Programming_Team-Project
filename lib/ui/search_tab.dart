@@ -61,9 +61,13 @@ class _SearchTabState extends State<SearchTab> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.sm,
+        AppSpace.screen,
+        AppSpace.section,
+      ),
       children: [
         const PageHeader(title: '내용 검색', subtitle: '찾고 싶은 학사 정보를 입력하세요.'),
         TextField(
@@ -82,17 +86,11 @@ class _SearchTabState extends State<SearchTab> {
                       _runSearch();
                     },
                   ),
-            filled: true,
-            fillColor: scheme.surfaceContainerHighest,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide.none,
-            ),
           ),
           onChanged: _onQueryChanged,
           onSubmitted: (_) => _runSearch(),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: AppSpace.xl),
         ..._buildResults(),
       ],
     );
@@ -149,56 +147,55 @@ class SearchResultCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.md),
+      child: Material(
+        color: cs.surfaceContainerLowest,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: cs.outlineVariant),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.picture_as_pdf_outlined,
+                      size: 18,
+                      color: cs.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    page,
-                    style: TextStyle(
-                      color: scheme.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              HighlightedText(text: snippet, ranges: ranges, maxLines: 3),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  '원문 보기  ›',
-                  style: TextStyle(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.bold,
+                    const SizedBox(width: AppSpace.sm),
+                    StatusPill(page, tone: PillTone.primary),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.sm),
+                DefaultTextStyle.merge(
+                  style: theme.textTheme.bodyMedium,
+                  child: HighlightedText(
+                    text: snippet,
+                    ranges: ranges,
+                    maxLines: 3,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

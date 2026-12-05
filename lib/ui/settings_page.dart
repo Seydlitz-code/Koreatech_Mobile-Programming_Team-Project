@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ai/provider.dart';
 import '../store.dart';
+import 'common.dart';
 import 'courses_page.dart';
 
 /// 설정: AI 제공자와 API 키, 내 이수 내역.
@@ -74,7 +75,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final store = widget.store;
     final active = store.provider;
     final saved = store.keyFor(_selected) != null;
@@ -82,37 +84,53 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('설정')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.screen,
+          AppSpace.sm,
+          AppSpace.screen,
+          AppSpace.section,
+        ),
         children: [
-          const Text(
-            'AI 제공자와 API 키',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
+          Text('AI 제공자와 API 키', style: theme.textTheme.titleLarge),
+          const SizedBox(height: AppSpace.xs),
           Text(
-            '질문의 의도 분석과 구조화에 쓸 AI를 고르고 그 회사의 API 키를 넣어 주세요. '
-            '[적용하기]를 누르면 키가 맞는지 확인한 뒤 저장합니다. '
-            '키는 이 기기에만 저장됩니다. 키 없이도 [검색] 탭의 키워드 검색은 쓸 수 있습니다.',
-            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+            '질문 분석과 구조화에 쓸 AI를 고르고 키를 넣어 주세요. '
+            '키는 이 기기에만 저장됩니다.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
           ),
-          const SizedBox(height: 12),
-          Text(
-            store.apiKey == null
+          const SizedBox(height: AppSpace.lg),
+          StatusBand(
+            icon: store.apiKey == null
+                ? Icons.power_off_outlined
+                : Icons.bolt_outlined,
+            text: store.apiKey == null
                 ? '현재 사용 중: 없음'
                 : '현재 사용 중: ${active.label} (${active.modelName})',
-            key: const Key('activeProvider'),
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            textKey: const Key('activeProvider'),
+            tone: store.apiKey == null ? PillTone.neutral : PillTone.known,
           ),
-          const SizedBox(height: 12),
-          SegmentedButton<AiProvider>(
-            segments: [
-              for (final p in AiProvider.values)
-                ButtonSegment(value: p, label: Text(p.label)),
+          const SizedBox(height: AppSpace.xl),
+          Text('제공자', style: theme.textTheme.titleSmall),
+          const SizedBox(height: AppSpace.sm),
+          Row(
+            children: [
+              for (final p in AiProvider.values) ...[
+                if (p != AiProvider.values.first)
+                  const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: _ProviderCard(
+                    provider: p,
+                    selected: p == _selected,
+                    hasKey: store.keyFor(p) != null,
+                    onTap: _checking ? null : () => _select(p),
+                  ),
+                ),
+              ],
             ],
-            selected: {_selected},
-            onSelectionChanged: _checking ? null : (v) => _select(v.single),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.xl),
           TextField(
             key: const Key('apiKeyField'),
             controller: _key,
@@ -125,7 +143,9 @@ class _SettingsPageState extends State<SettingsPage> {
               hintText: _selected == AiProvider.anthropic
                   ? 'sk-ant-로 시작'
                   : 'sk-로 시작',
-              border: const OutlineInputBorder(),
+              helperText: '[적용하기]를 누르면 키가 맞는지 확인한 뒤 저장해요. 키 없이도 키워드 검색은 돼요.',
+              helperMaxLines: 2,
+              prefixIcon: const Icon(Icons.key_outlined),
               suffixIcon: IconButton(
                 tooltip: _hidden ? '보이기' : '숨기기',
                 icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
@@ -133,69 +153,135 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          if (r != null) ...[
+            const SizedBox(height: AppSpace.md),
+            StatusBand(
+              icon: r.ok ? Icons.check_circle : Icons.error_outline,
+              text: r.message,
+              tone: PillTone.known,
+              error: !r.ok,
+            ),
+          ],
+          const SizedBox(height: AppSpace.lg),
           Row(
             children: [
-              FilledButton.icon(
-                onPressed: _checking ? null : _apply,
-                icon: _checking
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check),
-                label: Text(_checking ? '확인하는 중' : '적용하기'),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _checking ? null : _apply,
+                  icon: _checking
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check),
+                  label: Text(_checking ? '확인하는 중' : '적용하기'),
+                ),
               ),
-              const SizedBox(width: 8),
-              if (saved)
-                TextButton(
+              if (saved) ...[
+                const SizedBox(width: AppSpace.sm),
+                OutlinedButton(
                   onPressed: _checking ? null : _clear,
                   child: const Text('키 지우기'),
                 ),
+              ],
             ],
           ),
-          if (r != null) ...[
-            const SizedBox(height: 10),
-            Row(
+          const SizedBox(height: AppSpace.section),
+          Text('학업 정보', style: theme.textTheme.titleSmall),
+          const SizedBox(height: AppSpace.sm),
+          GroupCard(
+            children: [
+              ListTile(
+                leading: const IconTile(Icons.school_outlined),
+                title: Text('내 이수 내역', style: theme.textTheme.titleSmall),
+                subtitle: Text(
+                  '들은 과목과 성적 ${widget.store.courses().length}개 · 로드맵과 수강 계획에 쓰입니다',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CoursesPage(store: widget.store),
+                    ),
+                  );
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 제공자 선택 카드: 이름, 모델, 키 저장 여부.
+class _ProviderCard extends StatelessWidget {
+  const _ProviderCard({
+    required this.provider,
+    required this.selected,
+    required this.hasKey,
+    required this.onTap,
+  });
+
+  final AiProvider provider;
+  final bool selected;
+  final bool hasKey;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? cs.primaryContainer : cs.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected ? cs.primary : cs.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  r.ok ? Icons.check_circle : Icons.error_outline,
-                  size: 18,
-                  color: r.ok ? const Color(0xFF12A46B) : scheme.error,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    r.message,
-                    style: TextStyle(
-                      color: r.ok ? const Color(0xFF12A46B) : scheme.error,
+                Row(
+                  children: [
+                    Icon(
+                      selected
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: selected ? cs.primary : cs.outline,
                     ),
+                    const Spacer(),
+                    if (hasKey) const StatusPill('키 저장됨', tone: PillTone.known),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Text(provider.label, style: theme.textTheme.titleSmall),
+                Text(
+                  provider.modelName,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
                   ),
                 ),
               ],
             ),
-          ],
-          const Divider(height: 40),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.school_outlined),
-            title: const Text('내 이수 내역'),
-            subtitle: Text(
-              '들은 과목과 성적 ${widget.store.courses().length}개 · 로드맵과 수강 계획에 쓰입니다',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => CoursesPage(store: widget.store),
-                ),
-              );
-              if (mounted) setState(() {});
-            },
           ),
-        ],
+        ),
       ),
     );
   }

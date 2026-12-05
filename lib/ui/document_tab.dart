@@ -26,14 +26,16 @@ class DocumentTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final busy = job != null;
-    final addButton = FilledButton.icon(
-      onPressed: onAdd,
-      icon: const Icon(Icons.add),
-      label: const Text('PDF 추가'),
-    );
-    return ListView(
-      padding: const EdgeInsets.all(20),
+    final list = ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.sm,
+        AppSpace.screen,
+        96, // 떠 있는 추가 버튼 자리
+      ),
       children: [
         const PageHeader(
           title: '자료함',
@@ -41,49 +43,92 @@ class DocumentTab extends StatelessWidget {
         ),
         if (job != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(bottom: AppSpace.lg),
             child: IndexProgress(job: job!),
           ),
         if (docs.isEmpty)
           EmptyState(
             icon: Icons.folder_open,
             message: '등록된 문서가 없습니다.\nPDF를 추가하면 내용으로 검색할 수 있어요.',
-            action: addButton,
+            action: FilledButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add),
+              label: const Text('PDF 추가'),
+            ),
           )
         else ...[
-          Card(
-            elevation: 0,
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (final doc in docs)
-                  ListTile(
-                    leading: const Icon(Icons.picture_as_pdf_outlined),
-                    title: Text(
-                      doc.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      doc.isIndexed
-                          ? '${doc.pageCount}쪽'
-                          : '색인 미완료 (${doc.indexedPages}/${doc.pageCount}쪽) · 눌러서 이어서 색인',
-                    ),
-                    onTap: doc.isIndexed
-                        ? () => onOpen(doc)
-                        : (busy ? null : () => onResume(doc)),
-                    trailing: IconButton(
-                      tooltip: '삭제',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: busy ? null : () => onRemove(doc),
-                    ),
+          SectionTitle('등록된 자료 ${docs.length}개'),
+          GroupCard(
+            children: [
+              for (final doc in docs)
+                ListTile(
+                  leading: IconTile(
+                    Icons.picture_as_pdf_outlined,
+                    tone: doc.isIndexed ? PillTone.primary : PillTone.warn,
                   ),
-              ],
+                  title: Text(
+                    doc.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  subtitle: doc.isIndexed
+                      ? Text(
+                          '${doc.pageCount}쪽',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              StatusPill(
+                                '색인 미완료 ${doc.indexedPages}/${doc.pageCount}쪽',
+                                tone: PillTone.warn,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '눌러서 이어서 색인',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                  onTap: doc.isIndexed
+                      ? () => onOpen(doc)
+                      : (busy ? null : () => onResume(doc)),
+                  trailing: IconButton(
+                    tooltip: '삭제',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: busy ? null : () => onRemove(doc),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+    if (docs.isEmpty) return list;
+    return Stack(
+      children: [
+        Positioned.fill(child: list),
+        Positioned(
+          right: AppSpace.lg,
+          bottom: AppSpace.lg,
+          child: Opacity(
+            opacity: onAdd == null ? 0.5 : 1,
+            child: FloatingActionButton.extended(
+              heroTag: 'addPdf',
+              onPressed: onAdd,
+              icon: const Icon(Icons.add),
+              label: const Text('PDF 추가'),
             ),
           ),
-          const SizedBox(height: 16),
-          addButton,
-        ],
+        ),
       ],
     );
   }

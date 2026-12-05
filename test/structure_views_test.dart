@@ -223,6 +223,41 @@ void main() {
       expect(find.text('재수강'), findsNothing); // 재수강 묶음은 학기 줄에 안 나온다
     });
 
+    testWidgets('계획표 학점은 지금의 이수 내역으로 다시 계산한다', (tester) async {
+      store.addCourse('자료구조', grade: 'A', credits: 3, category: '전공필수');
+      store.addCourse('이산수학', grade: 'F', credits: 3, category: '전공필수');
+      await tester.pumpWidget(
+        wrap(
+          make(
+            'plan',
+            [n('캡스톤디자인', 'course', group: '4학년 1학기')],
+            metrics: [
+              {'label': '전공', 'current': 0, 'required': 72},
+            ],
+          ),
+        ),
+      );
+
+      expect(find.text('3 / 72'), findsOneWidget); // 저장된 0이 아니라 지금 값
+    });
+
+    testWidgets('좁은 화면에서도 개념 지도 머리글이 넘치지 않는다', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        wrap(
+          make('concept_map', [
+            n('c', 'center'),
+            n('아주 긴 하위 개념 이름이 두 줄로 넘어가는 경우', 'child', parent: 'c'),
+          ]),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('이수 내역의 F 과목은 로드맵에서 미이수로 표시한다', (tester) async {
       store.addCourse('이산 수학', grade: 'F');
       await tester.pumpWidget(
@@ -259,7 +294,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('toggle-k2')));
       await tester.pump();
       expect(find.text('g2'), findsOneWidget);
-      expect(find.text('−'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('toggle-k2')),
+          matching: find.byIcon(Icons.remove),
+        ),
+        findsOneWidget,
+      );
       expect(find.byTooltip('맞춤'), findsOneWidget);
       expect(find.byTooltip('전체 화면'), findsOneWidget);
     });

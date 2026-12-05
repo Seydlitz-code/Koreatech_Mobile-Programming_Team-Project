@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ai/claude_client.dart';
 import '../ai/pipeline.dart';
 import '../ai/structure.dart';
+import 'common.dart';
 import 'structure/structure_view.dart';
 
 typedef StructureRunner =
@@ -134,22 +135,31 @@ class _CachedBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.xs,
+        AppSpace.screen,
+        AppSpace.xs,
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        decoration: BoxDecoration(
+          color: cs.secondaryContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Row(
           children: [
-            Icon(Icons.history, size: 18, color: scheme.onSecondaryContainer),
-            const SizedBox(width: 8),
+            Icon(Icons.history, size: 18, color: cs.onSecondaryContainer),
+            const SizedBox(width: AppSpace.sm),
             Expanded(
               child: Text(
                 '${at.month}월 ${at.day}일에 같은 질문으로 만든 결과입니다. '
                 '점검 표시가 바뀌었다면 새로 만들어 보세요.',
-                style: TextStyle(
-                  color: scheme.onSecondaryContainer,
-                  fontSize: 13,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSecondaryContainer,
                 ),
               ),
             ),
@@ -180,149 +190,99 @@ class _ProgressView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final plan = progress.plan;
     final current = progress.stage;
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text('질문', style: TextStyle(color: scheme.onSurfaceVariant)),
-        const SizedBox(height: 6),
-        Card(
-          elevation: 0,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Text(
-              question,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
+    final firstCall = _firstCall.contains(current);
+    final done = firstCall ? 0 : current.index;
+    String? detail(Stage s) => switch (s) {
+      Stage.intent when plan != null =>
+        '${plan.intent.label}${plan.useCourseRecords ? ' · 이수 내역 사용' : ''}',
+      Stage.design when plan != null => plan.kind.label,
+      Stage.queries when plan != null => plan.queries.join(' · '),
+      Stage.retrieve when progress.found != null => '후보 ${progress.found}곳 찾음',
+      Stage.rerank when progress.rerank != null => switch (progress.rerank!) {
+        RerankOutcome.selected => '${progress.found}곳 중 ${progress.kept}곳 선별',
+        RerankOutcome.skipped => '후보가 적어 모두 사용(${progress.kept}곳)',
+        RerankOutcome.failed => '선별 생략 · 검색 점수 순 ${progress.kept}곳 사용',
+      },
+      _ => null,
+    };
+    final steps = <TimelineStep>[];
+    if (firstCall) {
+      // 한 번의 호출이 1~3단계를 함께 하므로 한 덩어리로 보여 준다.
+      steps.add(
+        TimelineStep(
+          '질문 이해 · 구조 설계 · 검색어 만들기',
+          error != null ? StepStatus.failed : StepStatus.running,
         ),
-        const SizedBox(height: 20),
-        for (final s in Stage.values)
-          _StageRow(
-            stage: s,
-            state: _stateOf(s, current),
-            failed: error != null && _stateOf(s, current) == _St.running,
-            detail: switch (s) {
-              Stage.intent when plan != null =>
-                '${plan.intent.label}${plan.useCourseRecords ? ' · 이수 내역 사용' : ''}',
-              Stage.design when plan != null => plan.kind.label,
-              Stage.queries when plan != null => plan.queries.join(' · '),
-              Stage.retrieve when progress.found != null =>
-                '후보 ${progress.found}곳 찾음',
-              Stage.rerank when progress.rerank != null => switch (progress
-                  .rerank!) {
-                RerankOutcome.selected =>
-                  '${progress.found}곳 중 ${progress.kept}곳 선별',
-                RerankOutcome.skipped => '후보가 적어 모두 사용(${progress.kept}곳)',
-                RerankOutcome.failed => '선별 생략 · 검색 점수 순 ${progress.kept}곳 사용',
-              },
-              _ => null,
-            },
-          ),
-        if (error != null) ...[
-          const SizedBox(height: 16),
-          Card(
-            elevation: 0,
-            color: scheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    error!,
-                    style: TextStyle(color: scheme.onErrorContainer),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('다시 시도'),
-                  ),
-                ],
+      );
+    } else {
+      for (final s in _firstCall) {
+        steps.add(TimelineStep(s.label, StepStatus.done, detail: detail(s)));
+      }
+    }
+    for (final s in Stage.values.where((s) => !_firstCall.contains(s))) {
+      final state = firstCall || s.index > current.index
+          ? StepStatus.waiting
+          : s.index < current.index
+          ? StepStatus.done
+          : (error != null ? StepStatus.failed : StepStatus.running);
+      steps.add(TimelineStep(s.label, state, detail: detail(s)));
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.sm,
+        AppSpace.screen,
+        AppSpace.section,
+      ),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                error != null
+                    ? '답을 만들지 못했어요'
+                    : '${Stage.values.length}단계 중 ${done + 1}단계',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: error != null ? cs.error : cs.primary,
+                ),
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.sm),
+        SegmentProgress(total: Stage.values.length, done: done),
+        const SizedBox(height: AppSpace.xl),
+        Container(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
           ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '질문',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpace.xs),
+              Text(question, style: theme.textTheme.titleMedium),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.xxl),
+        StepTimeline(steps: steps),
+        if (error != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          ErrorCard(message: error!, onRetry: onRetry),
         ],
       ],
-    );
-  }
-
-  static _St _stateOf(Stage s, Stage current) {
-    if (_firstCall.contains(current)) {
-      return _firstCall.contains(s) ? _St.running : _St.waiting;
-    }
-    if (s.index < current.index) return _St.done;
-    return s == current ? _St.running : _St.waiting;
-  }
-}
-
-enum _St { done, running, waiting }
-
-class _StageRow extends StatelessWidget {
-  const _StageRow({
-    required this.stage,
-    required this.state,
-    required this.failed,
-    this.detail,
-  });
-
-  final Stage stage;
-  final _St state;
-  final bool failed;
-  final String? detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final Widget mark = switch (state) {
-      _ when failed => Icon(Icons.error, color: scheme.error),
-      _St.done => const Icon(Icons.check_circle, color: Color(0xFF12A46B)),
-      _St.running => const SizedBox(
-        width: 22,
-        height: 22,
-        child: Padding(
-          padding: EdgeInsets.all(2),
-          child: CircularProgressIndicator(strokeWidth: 2.5),
-        ),
-      ),
-      _St.waiting => Icon(
-        Icons.radio_button_unchecked,
-        color: scheme.outlineVariant,
-      ),
-    };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          mark,
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${stage.index + 1}. ${stage.label}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: state == _St.waiting
-                        ? scheme.onSurfaceVariant
-                        : null,
-                  ),
-                ),
-                if (detail != null)
-                  Text(
-                    detail!,
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

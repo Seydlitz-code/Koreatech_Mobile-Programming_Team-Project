@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF 검색 도우미 · UI/UX 리디자인</title>
+<style>
+/* ───────── Material 3 색 역할 토큰 (라이트 / 다크) ───────── */
+.m3,.m3.light{
+  color-scheme:light;
+  --p:#3550DC;--on-p:#FFFFFF;--pc:#E0E5FF;--on-pc:#0F1F7A;
+  --s:#555E7E;--sc:#E3E6F5;--on-sc:#1A2140;
+  --t:#8A5200;--tc:#FFE9C7;--on-tc:#3A2100;
+  --bg:#FAFAFD;--s0:#FFFFFF;--s1:#F4F5FA;--s2:#EEF0F7;--s3:#E7E9F2;--s4:#E0E3EE;
+  --on:#171A2B;--on-v:#555B73;--ol:#777D96;--ol-v:#D5D8E5;
+  --ok:#0B7D4E;--okc:#D9F4E5;--on-okc:#064D30;
+  --no:#C7343A;--noc:#FFE1E1;--on-noc:#7A1218;
+  --scrim:rgba(15,18,40,.42);
+  --sh1:0 1px 2px rgba(20,25,60,.08),0 1px 3px rgba(20,25,60,.06);
+  --sh2:0 2px 6px rgba(20,25,60,.10),0 8px 24px rgba(20,25,60,.10);
+}
+.m3.dark{
+  color-scheme:dark;
+  --p:#B9C3FF;--on-p:#0A1C7A;--pc:#2A3BA8;--on-pc:#E0E5FF;
+  --s:#BEC4E4;--sc:#343B58;--on-sc:#DDE1F9;
+  --t:#FFC16B;--tc:#5A3A00;--on-tc:#FFE9C7;
+  --bg:#111320;--s0:#0C0E18;--s1:#181B29;--s2:#1D2030;--s3:#272A3B;--s4:#323548;
+  --on:#E4E6F3;--on-v:#B4B9D0;--ol:#8A8FA8;--ol-v:#3A3E53;
+  --ok:#5FD9A0;--okc:#0F4A30;--on-okc:#C6F5DC;
+  --no:#FF9A9A;--noc:#6B1C20;--on-noc:#FFE1E1;
+  --scrim:rgba(0,0,0,.6);
+  --sh1:0 1px 2px rgba(0,0,0,.5);
+  --sh2:0 2px 6px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.45);
+}
+
+/* ───────── 문서(프리뷰 페이지) ───────── */
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--on);
+  font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;word-break:keep-all;overflow-x:clip}
+h1,h2,h3,h4{margin:0;letter-spacing:-.02em;line-height:1.25}
+p{margin:0}
+.wrap{max-width:1280px;margin:0 auto;padding:0 max(4vw,16px)}
+header.top{padding:56px 0 32px}
+.eyebrow{font-size:13px;font-weight:700;color:var(--p);letter-spacing:.02em}
+header.top h1{font-size:clamp(30px,4.6vw,46px);font-weight:800;letter-spacing:-.035em;margin:8px 0 12px}
+header.top p{color:var(--on-v);max-width:62ch;font-size:17px}
+.bar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--ol-v)}
+.bar .wrap{display:flex;align-items:center;gap:4px;min-height:56px;overflow-x:auto;scrollbar-width:none}
+.bar a{flex:none;color:var(--on-v);text-decoration:none;font-size:14px;font-weight:600;padding:8px 12px;border-radius:99px}
+.bar a:hover{background:var(--s3);color:var(--on)}
+.bar .sp{flex:1}
+.tgl{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:99px;border:1px solid var(--ol-v);background:var(--s0);color:var(--on);font:600 14px inherit;font-family:inherit;cursor:pointer}
+.tgl:hover{background:var(--s2)}
+:focus-visible{outline:3px solid var(--p);outline-offset:2px}
+section{padding:48px 0}
+section>.wrap>h2{font-size:28px;font-weight:800;margin-bottom:6px}
+.lead{color:var(--on-v);margin-bottom:24px;max-width:70ch}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.pr{background:var(--s1);border-radius:20px;padding:20px}
+.pr .n{width:32px;height:32px;border-radius:10px;background:var(--p);color:var(--on-p);display:grid;place-items:center;font-weight:800;font-size:14px;margin-bottom:12px}
+.pr h3{font-size:17px;margin-bottom:6px}
+.pr p{font-size:14.5px;color:var(--on-v)}
+.tblw{overflow-x:auto;border:1px solid var(--ol-v);border-radius:20px;background:var(--s0)}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:14px 16px;border-bottom:1px solid var(--ol-v)}
+tr:last-child td{border-bottom:0}
+th{font-size:12.5px;color:var(--on-v);font-weight:700;background:var(--s1)}
+td:first-child{font-weight:700;white-space:nowrap}
+td.was{color:var(--on-v)}
+td code,li code,p code{font:500 12.5px ui-monospace,Consolas,monospace;background:var(--s3);padding:1px 6px;border-radius:6px}
+.sub{font-size:19px;font-weight:800;margin:36px 0 12px}
+.pal{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.palp{background:var(--bg);color:var(--on);border:1px solid var(--ol-v);border-radius:20px;padding:20px}
+.palp h4{font-size:15px;margin-bottom:12px}
+.sws{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+.sw{border-radius:12px;padding:10px 12px;min-height:64px;font-size:12px;line-height:1.35;border:1px solid var(--ol-v);display:flex;flex-direction:column;justify-content:space-between}
+.sw b{font-weight:700}.sw span{font-family:ui-monospace,Consolas,monospace;opacity:.85;font-size:11px}
+.type{display:grid;gap:0;border:1px solid var(--ol-v);border-radius:20px;background:var(--s0);overflow:hidden}
+.type>div{display:grid;grid-template-columns:190px 1fr;gap:16px;align-items:baseline;padding:14px 20px;border-bottom:1px solid var(--ol-v)}
+.type>div:last-child{border:0}
+.type small{font:500 12px ui-monospace,Consolas,monospace;color:var(--on-v);line-height:1.5}
+@media(max-width:640px){.type>div{grid-template-columns:1fr;gap:4px}}
+.scale{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+.scale figure{margin:0;text-align:center;font:500 12px ui-monospace,Consolas,monospace;color:var(--on-v)}
+.scale .b{background:var(--p);border-radius:3px;height:24px;margin:0 auto 6px}
+.scale .r{width:72px;height:56px;background:var(--pc);border:1.5px solid var(--p);margin-bottom:6px}
+.elev{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.elev div{border-radius:16px;padding:16px;font-size:13.5px;min-height:96px}
+.elev b{display:block;font-size:14.5px;margin-bottom:4px}
+pre{margin:0;background:var(--s1);border:1px solid var(--ol-v);border-radius:16px;padding:18px 20px;overflow-x:auto;font:500 12.5px/1.6 ui-monospace,Consolas,"D2Coding",monospace;color:var(--on);word-break:normal}
+.memo{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.memo article{background:var(--s1);border-radius:20px;padding:20px}
+.memo h3{font-size:16px;margin-bottom:8px}
+.memo ul{margin:0;padding-left:18px;font-size:14.5px;color:var(--on-v)}
+.memo li{margin:5px 0}.memo li b{color:var(--on)}
+footer{padding:32px 0 64px;color:var(--on-v);font-size:13.5px}
+
+/* ───────── 휴대폰 목업 ───────── */
+.stage{background:var(--s2);border-block:1px solid var(--ol-v)}
+.gal{display:flex;flex-wrap:wrap;gap:40px 32px;justify-content:center}
+.shot{width:376px;max-width:100%;margin:0}
+.shot figcaption{margin-top:14px;font-size:14px;color:var(--on-v);padding:0 6px}
+.shot figcaption b{display:block;color:var(--on);font-size:16px;letter-spacing:-.01em}
+.shot figcaption i{font-style:normal;color:var(--p);font-weight:800;margin-right:6px}
+.phone{width:376px;max-width:100%;height:776px;border:8px solid #14162a;border-radius:40px;background:#14162a;box-shadow:var(--sh2);overflow:hidden}
+.scr{position:relative;height:100%;border-radius:32px;background:var(--bg);color:var(--on);overflow:hidden;display:flex;flex-direction:column;font-size:14px;line-height:1.5}
+.stat{flex:none;height:28px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font:600 12px system-ui,sans-serif;color:var(--on)}
+.stat span:last-child{display:flex;gap:5px;align-items:center}
+.stat u{display:block;width:14px;height:8px;border-radius:2px;background:var(--on);opacity:.75;text-decoration:none}
+.stat u+u{width:8px;border-radius:50%}
+.body{flex:1;overflow-y:auto;scrollbar-width:none;padding:8px 16px 24px;display:flex;flex-direction:column}
+.body::-webkit-scrollbar{display:none}
+.body>*{flex-shrink:0}
+.sheet .btn{padding:0 10px;font-size:14px;white-space:nowrap}
+.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic.s{width:18px;height:18px}.ic.xs{width:15px;height:15px;stroke-width:2.2}
+/* 타이포 */
+.h-l{font-size:26px;line-height:34px;font-weight:800;letter-spacing:-.03em}
+.t-l{font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.02em}
+.t-m{font-size:16px;line-height:24px;font-weight:700;letter-spacing:-.015em}
+.t-s{font-size:14px;line-height:20px;font-weight:700;letter-spacing:-.01em}
+.b-l{font-size:16px;line-height:24px}.b-m{font-size:14px;line-height:21px}.b-s{font-size:12.5px;line-height:18px}
+.l-m{font-size:12px;line-height:16px;font-weight:700}
+.mut{color:var(--on-v)}.pri{color:var(--p)}
+.clamp1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* 공통 부품 */
+.row{display:flex;align-items:center;gap:12px}
+.grow{flex:1}
+.ib{width:48px;height:48px;flex:none;border:0;background:none;color:var(--on-v);border-radius:50%;display:grid;place-items:center;cursor:pointer;padding:0}
+.ib:hover{background:var(--s3)}
+.appbar{flex:none;height:56px;display:flex;align-items:center;padding:0 4px;gap:0}
+.appbar .t-m{flex:1;padding-left:4px}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:24px 0 8px;min-height:32px}
+.link{border:0;background:none;color:var(--p);font:700 13px inherit;font-family:inherit;padding:8px 4px;cursor:pointer;display:inline-flex;align-items:center;gap:2px}
+.card{background:var(--s1);border-radius:16px}
+.card.out{background:var(--s0);border:1px solid var(--ol-v)}
+.tile{width:40px;height:40px;flex:none;border-radius:12px;background:var(--pc);color:var(--on-pc);display:grid;place-items:center}
+.tile.n{background:var(--s3);color:var(--on-v)}
+.li{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 8px 8px 14px}
+.li+.li{border-top:1px solid var(--ol-v)}
+.li .tx{flex:1}
+.btn{min-height:48px;padding:0 20px;border-radius:14px;border:0;font:700 14.5px inherit;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;letter-spacing:-.01em}
+.btn.f{background:var(--p);color:var(--on-p)}
+.btn.tn{background:var(--pc);color:var(--on-pc)}
+.btn.o{background:none;border:1px solid var(--ol);color:var(--p)}
+.btn.x{background:none;color:var(--p);padding:0 10px}
+.btn.sm{min-height:36px;padding:0 12px;font-size:13px;border-radius:10px}
+.btn[disabled]{opacity:.38}
+.pill{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:99px;font-size:12px;font-weight:700;background:var(--s3);color:var(--on-v);white-space:nowrap}
+.pill.p{background:var(--pc);color:var(--on-pc)}
+.pill.ok{background:var(--okc);color:var(--on-okc)}
+.pill.no{background:var(--noc);color:var(--on-noc)}
+.pill.t{background:var(--tc);color:var(--on-tc)}
+.field{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 6px 0 14px;border-radius:14px;background:var(--s3);color:var(--on)}
+.field.foc{box-shadow:inset 0 0 0 1.5px var(--p);background:var(--s0)}
+.quote{border-left:3px solid var(--p);background:var(--s2);border-radius:4px 12px 12px 4px;padding:12px 14px}
+.prog{height:6px;border-radius:99px;background:var(--s4);overflow:hidden}
+.prog>i{display:block;height:100%;border-radius:99px;background:var(--p)}
+/* 하단 내비게이션 */
+.nav{flex:none;height:72px;display:flex;background:var(--s1);border-top:1px solid var(--ol-v);padding-top:8px}
+.nav div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--on-v)}
+.nav span{width:56px;height:30px;border-radius:99px;display:grid;place-items:center}
+.nav .on{color:var(--on);font-weight:700}
+.nav .on span{background:var(--pc);color:var(--on-pc)}
+.nav .dot{position:relative}
+.nav .dot::after{content:"5";position:absolute;top:-2px;right:6px;min-width:16px;height:16px;border-radius:99px;background:var(--no);color:var(--bg);font:700 10px/16px system-ui;text-align:center}
+/* 홈 */
+.ask{background:var(--s0);border:1.5px solid var(--p);border-radius:20px;padding:14px 10px 10px 16px;box-shadow:0 6px 20px color-mix(in srgb,var(--p) 14%,transparent);margin-top:16px}
+.ask .ph{min-height:48px;color:var(--on-v);font-size:16px}
+.send{width:44px;height:44px;border-radius:50%;border:0;background:var(--p);color:var(--on-p);display:grid;place-items:center}
+.hs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.hs::-webkit-scrollbar{display:none}
+.ex{flex:none;width:176px;min-height:92px;background:var(--s1);border-radius:16px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;font-size:13.5px;line-height:19px;font-weight:600}
+.ex .ic{color:var(--p)}
+/* 단계 진행 */
+.seg{display:flex;gap:4px;margin-top:10px}
+.seg i{flex:1;height:6px;border-radius:99px;background:var(--s4)}
+.seg i.d{background:var(--p)}
+.seg i.r{background:linear-gradient(90deg,var(--p) 40%,var(--s4) 40%);animation:run 1.4s ease-in-out infinite alternate}
+@keyframes run{from{background-size:60% 100%}to{background-size:260% 100%}}
+.steps{margin-top:20px;display:flex;flex-direction:column}
+.st{display:flex;gap:14px;position:relative;padding-bottom:18px}
+.st::before{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:var(--ol-v)}
+.st.d::before{background:var(--p)}
+.st:last-child::before{display:none}
+.st>b{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--s3);color:var(--on-v);z-index:1}
+.st.d>b{background:var(--p);color:var(--on-p)}
+.st.r>b{background:var(--pc);color:var(--on-pc);box-shadow:0 0 0 4px color-mix(in srgb,var(--p) 22%,transparent);animation:pulse 1.3s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--p) 8%,transparent)}}
+@media(prefers-reduced-motion:reduce){.st.r>b,.seg i.r{animation:none}}
+.st.w .t-s{color:var(--on-v);font-weight:600}
+.st .t-s{padding-top:4px}
+/* 개념 지도 */
+.map{position:relative;flex:1;min-height:388px;border-radius:20px;background:var(--s1);overflow:hidden;margin-top:12px;
+  background-image:radial-gradient(var(--ol-v) 1px,transparent 1.2px);background-size:16px 16px}
+.map svg.e{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--ol);stroke-width:1.5}
+.nd{position:absolute;width:96px;height:44px;border-radius:12px;border:1.5px solid var(--ol-v);background:var(--s0);color:var(--on);
+  font:700 12px/1.25 inherit;font-family:inherit;letter-spacing:-.02em;display:grid;place-items:center;text-align:center;padding:2px 6px;cursor:pointer;box-shadow:var(--sh1)}
+.nd:hover{border-color:var(--p)}
+.nd.c{background:var(--p);color:var(--on-p);border-color:var(--p);font-size:13px}
+.nd.ok{background:var(--okc);border-color:var(--ok);color:var(--on-okc)}
+.nd.no{background:var(--noc);border-color:var(--no);color:var(--on-noc)}
+.nd.sel{outline:3px solid color-mix(in srgb,var(--p) 45%,transparent);outline-offset:2px}
+.nd em{position:absolute;top:-7px;right:-7px;width:16px;height:16px;border-radius:50%;display:none;place-items:center;color:var(--bg)}
+.nd.ok em{display:grid;background:var(--ok)}.nd.no em{display:grid;background:var(--no);font:800 10px/1 system-ui;font-style:normal}
+.bdg{position:absolute;min-width:28px;height:22px;padding:0 7px;border-radius:99px;border:2px solid var(--s1);background:var(--sc);color:var(--on-sc);font:800 11.5px/18px system-ui;text-align:center;cursor:pointer;z-index:2}
+.bdg.al{background:var(--no);color:var(--bg)}
+.zoom{position:absolute;right:8px;bottom:8px;display:flex;background:var(--s0);border-radius:14px;box-shadow:var(--sh2);padding:2px}
+.zoom .ib{width:40px;height:40px;border-radius:12px}
+.lg{display:flex;gap:14px;align-items:center;font-size:12.5px;color:var(--on-v);margin-top:12px;flex-wrap:wrap}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px;border:1.5px solid var(--ol)}
+.lg .k{background:var(--okc);border-color:var(--ok)}.lg .u{background:var(--noc);border-color:var(--no)}
+/* 바텀시트 */
+.scrim{position:absolute;inset:0;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:6;background:var(--s1);border-radius:28px 28px 0 0;padding:0 20px 20px;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);box-shadow:var(--sh2)}
+.open .scrim{opacity:1;pointer-events:auto}.open .sheet{transform:none}
+.grab{width:36px;height:4px;border-radius:99px;background:var(--ol);opacity:.6;margin:10px auto 14px}
+.chk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.chk button{min-height:52px;border-radius:14px;border:1.5px solid var(--ol-v);background:var(--s0);color:var(--on);font:700 15px inherit;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.chk .k.on{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.chk .u.on{background:var(--no);border-color:var(--no);color:var(--bg)}
+.chk .k{color:var(--ok)}.chk .u{color:var(--no)}
+/* 검색 */
+mark{background:color-mix(in srgb,var(--t) 26%,transparent);color:inherit;font-weight:700;border-radius:4px;padding:0 2px}
+.hit{padding:14px 16px;margin-bottom:10px}
+/* 점검 */
+.hero{background:var(--p);color:var(--on-p);border-radius:20px;padding:18px}
+.hero .num{font-size:40px;line-height:44px;font-weight:800;letter-spacing:-.04em}
+.hero .btn{background:var(--on-p);color:var(--p);width:100%;margin-top:14px}
+.hero .sm2{opacity:.86;font-size:13px}
+.duo{height:8px;border-radius:99px;background:var(--noc);overflow:hidden;margin:10px 0 8px}
+.duo i{display:block;height:100%;background:var(--ok);border-radius:99px}
+/* 퀴즈 */
+.opt{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;border-radius:14px;border:1.5px solid var(--ol-v);background:var(--s0);margin-bottom:8px;cursor:pointer;font-size:14.5px;width:100%;text-align:left;color:var(--on);font-family:inherit;line-height:1.4}
+.opt>b{width:28px;height:28px;flex:none;border-radius:50%;background:var(--s3);color:var(--on-v);display:grid;place-items:center;font-size:13px}
+.opt.sel{border-color:var(--p);background:var(--pc);color:var(--on-pc)}
+.opt.sel>b{background:var(--p);color:var(--on-p)}
+.ox{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ox div{height:84px;border-radius:16px;border:1.5px solid var(--ol-v);background:var(--s0);display:grid;place-items:center;font-size:32px;font-weight:800;position:relative}
+.ox .good{border-color:var(--ok);background:var(--okc);color:var(--on-okc)}
+.ox .bad{border-color:var(--no);background:var(--noc);color:var(--on-noc)}
+.ox small{position:absolute;bottom:6px;font-size:11px;font-weight:700}
+.foot{flex:none;display:flex;align-items:center;gap:8px;padding:10px 16px 18px;border-top:1px solid var(--ol-v);background:var(--bg)}
+.fb{border-radius:16px;padding:14px;margin-top:14px}
+.fb.no{background:var(--noc);color:var(--on-noc)}
+/* 설정 */
+.prov{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.prov>div{border-radius:16px;border:1.5px solid var(--ol-v);background:var(--s0);padding:12px 14px;position:relative;min-height:68px}
+.prov>.on{border-color:var(--p);background:var(--pc);color:var(--on-pc)}
+.prov>.on::after{content:"";position:absolute;top:12px;right:12px;width:18px;height:18px;border-radius:50%;background:var(--p);box-shadow:inset 0 0 0 5px var(--p),inset 0 0 0 9px var(--on-p)}
+.note{display:flex;gap:8px;align-items:flex-start;border-radius:12px;padding:10px 12px;font-size:13px;line-height:19px;font-weight:600}
+.note.ok{background:var(--okc);color:var(--on-okc)}
+.fl{font-size:12px;font-weight:700;color:var(--p);margin:16px 0 6px 2px}
+/* 흐름도 */
+.fw{display:flex;gap:12px;position:relative;padding-bottom:10px}
+.fw::before{content:"";position:absolute;left:15px;top:32px;bottom:0;width:2px;background:var(--ol-v)}
+.fw:last-child::before{display:none}
+.fw>b{width:32px;height:32px;flex:none;border-radius:10px;background:var(--pc);color:var(--on-pc);display:grid;place-items:center;font-size:13px;font-weight:800;z-index:1}
+.fw>div{flex:1;border-radius:14px;border:1.5px solid var(--ol-v);background:var(--s0);padding:10px 12px}
+.fw.ok>div{border-color:var(--ok);background:var(--okc);color:var(--on-okc)}
+.fw.no>div{border-color:var(--no);background:var(--noc);color:var(--on-noc)}
+.fw code{font:700 13.5px ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body class="m3">
+
+<!-- 아이콘 스프라이트 (인라인 SVG) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-hub" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="20" r="2"/><path d="M10 10.2 6.6 7.3M14 10.2l3.4-2.9M12 14.6V18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.6-4.6"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12.2l2.8 2.8L16 9.5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="7.6" stroke-width="3" stroke-dasharray="2.98 2.98" stroke-linecap="butt"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-quiz" viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-6l-4 3v-3H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M10 8.6a2 2 0 1 1 3 1.7c-.6.4-1 .8-1 1.5M12 14v.01"/></symbol>
+<symbol id="i-cmp" viewBox="0 0 24 24"><path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3"/></symbol>
+<symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
+<symbol id="i-ver" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.700-7-5.500-7-10V6z"/><path d="M9 12l2.200 2.200L15 10"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v.01"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4h13a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="2.6"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.200l2.800 2.800L16 9.500"/></symbol>
+<symbol id="i-tick" viewBox="0 0 24 24"><path d="M6 12.500l4 4L18 8"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.800 9.500a2.300 2.300 0 1 1 3.400 2c-.7.4-1.200.9-1.200 1.700M12 16.500v.01"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-school" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5-9 5zM7 11.500V16c1.500 1.300 3.200 2 5 2s3.500-.7 5-2v-4.500"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></symbol>
+<symbol id="i-ins" viewBox="0 0 24 24"><path d="M17 17L7 7M7 15V7h8"/></symbol>
+<symbol id="i-flow" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/><path d="M12 7v3M12 14v3"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/></symbol>
+</defs></svg>
+
+<div class="wrap">
+<header class="top">
+  <div class="eyebrow">UI/UX 리디자인 제안 · 기능은 그대로, 보이는 방식만</div>
+  <h1>PDF 검색 도우미,<br>공부 흐름이 보이는 화면으로</h1>
+  <p>지금 화면은 기능은 다 있지만 모든 요소가 같은 무게의 카드로 쌓여 있어 "무엇을 먼저 봐야 하는지"가 드러나지 않습니다. 색·글자·간격·부품을 한 벌의 규칙으로 묶고, 화면마다 주인공을 하나씩 세웠습니다.</p>
+</header>
+</div>
+
+<nav class="bar"><div class="wrap">
+  <a href="#dir">디자인 방향</a><a href="#diff">문제 → 개선</a><a href="#tok">디자인 토큰</a><a href="#mock">화면 목업</a><a href="#impl">구현 메모</a>
+  <span class="sp"></span>
+  <button class="tgl" id="tgl" type="button"><svg class="ic s"><use href="#i-moon"/></svg><span>다크 모드로 보기</span></button>
+</div></nav>
+
+<section id="dir"><div class="wrap">
+  <h2>디자인 방향</h2>
+  <p class="lead">다섯 가지 원칙으로 모든 화면을 다시 그렸습니다.</p>
+  <div class="grid">
+    <div class="pr"><div class="n">1</div><h3>화면마다 주인공은 하나</h3><p>홈은 질문 입력, 점검은 "오늘 복습", 퀴즈는 문제. 가장 중요한 행동 하나만 포인트 색으로 채우고 나머지는 한 단계 물러납니다.</p></div>
+    <div class="pr"><div class="n">2</div><h3>카드는 줄이고, 면으로 구분</h3><p>항목마다 카드를 두르지 않습니다. 같은 종류는 한 묶음 면 안의 줄로, 중요한 것만 독립 카드로 올립니다. 그림자는 떠 있는 것에만 씁니다.</p></div>
+    <div class="pr"><div class="n">3</div><h3>코발트 하나, 뜻이 있는 색 둘</h3><p>포인트 색은 코발트 인디고 하나. 초록(알아요)과 빨강(모르겠어요)은 이해도에만 쓰고, 색과 함께 아이콘·글자로도 알려 줍니다.</p></div>
+    <div class="pr"><div class="n">4</div><h3>한글이 편한 글자 규칙</h3><p>크기 6단계, 본문 줄 높이 1.5, 제목은 자간을 살짝 좁힙니다. 화면 안에서 글자 크기를 직접 정하지 않고 <code>textTheme</code>만 씁니다.</p></div>
+    <div class="pr"><div class="n">5</div><h3>근거는 늘 손 닿는 곳에</h3><p>인용 구절, 원문 확인 표시, 자료명·쪽수를 한 덩어리의 "근거 블록"으로 통일해 지도·퀴즈·검색 어디서든 같은 모양으로 보입니다.</p></div>
+  </div>
+</div></section>
+
+<section id="diff" style="padding-top:8px"><div class="wrap">
+  <h2>현재 문제 → 개선</h2>
+  <p class="lead">실제 코드(<code>lib/ui/*.dart</code>)의 현재 동작을 기준으로 정리했습니다.</p>
+  <div class="tblw"><table>
+    <tr><th>화면</th><th>현재</th><th>개선</th></tr>
+    <tr><td>공통</td><td class="was"><code>ThemeData(colorSchemeSeed)</code>뿐이라 글자 크기(26·18·16)와 간격(6~24)을 화면마다 직접 적음. <code>Card(elevation: 0)</code>가 모든 곳에 같은 무게로 쓰임. 초록 <code>#12A46B</code> 글자는 흰 바탕에서 대비 3.1:1로 기준 미달, 다크 모드용 색 없음.</td><td>테마 한 곳에서 색 역할·글자 6단계·부품 모양을 정의. 간격은 4의 배수 7단계, 모서리는 4단계. 이해도 색은 라이트·다크 각각 대비 4.5:1 이상으로 다시 잡음.</td></tr>
+    <tr><td>홈</td><td class="was">입력창이 일반 <code>TextField</code>라 제목·설명에 묻히고 전송은 작은 아이콘. 문장 길이의 <code>ActionChip</code>이 2~3줄로 들쭉날쭉 줄바꿈. 자료 목록은 눌러도 반응 없는 <code>ListTile</code>.</td><td>질문 입력을 테두리와 옅은 그림자가 있는 큰 작성 카드로. 예시 질문은 옆으로 넘기는 카드. 자료함은 요약 한 묶음 + "전체 보기", 최근 지도는 종류 아이콘 타일로.</td></tr>
+    <tr><td>질문 처리 중</td><td class="was">아이콘과 "1. 의도 분석" 줄이 나열될 뿐 전체 진행률이 없음. 첫 호출에서 1~3단계 스피너 3개가 동시에 돎.</td><td>상단에 "7단계 중 N단계" 분할 진행 막대, 아래는 선으로 이어진 단계 표시. 진행 중인 단계만 강조하고 결과(구조 종류, 검색어, 후보 수)는 단계 아래 작은 글씨로.</td></tr>
+    <tr><td>결과(지도)</td><td class="was">앱바 제목이 종류 이름뿐이고 퀴즈·비교가 설명 없는 아이콘. 근거 확인·범례·안내 문구가 줄줄이 쌓여 지도가 좁아짐. 확대 버튼은 카드 안 아이콘 4개.</td><td>근거 확인 수와 학습 조언을 한 줄 칩으로, 지도 영역을 최대로. 캔버스에 점 격자, 블록에 상태 아이콘, 범례는 지도 아래 한 줄. 확대 조절은 떠 있는 둥근 막대.</td></tr>
+    <tr><td>블록 상세 시트</td><td class="was">설명·인용·버튼이 같은 무게로 이어지고, 자주 쓰는 "알아요/모르겠어요"가 맨 아래 작게 놓임.</td><td>손잡이가 있는 둥근 시트. 관계 → 제목 → 쉬운 설명 → 근거 블록 순서. 이해도 표시는 큰 두 버튼, 원문 보기·이 개념으로 지도는 보조 버튼.</td></tr>
+    <tr><td>검색</td><td class="was">결과 카드마다 "원문 보기 ›" 줄이 한 줄씩 차지. 쪽수는 12px 글자. 설정 화면과 입력창 모양이 다름.</td><td>카드 전체가 버튼. 자료명 + 쪽수 알약, 강조된 발췌 3줄. 입력창은 앱 전체가 같은 채움 모양.</td></tr>
+    <tr><td>자료함</td><td class="was">색인 진행이 맨글씨 + 얇은 막대. 미완료 안내가 긴 부제 한 줄. "PDF 추가"가 목록 끝에 있어 자료가 많으면 스크롤해야 보임.</td><td>색인 진행을 상단 강조 카드(쪽수·퍼센트)로. 미완료 자료는 상태 알약과 "이어서 색인" 버튼. "PDF 추가"는 화면 오른쪽 아래에 고정.</td></tr>
+    <tr><td>점검</td><td class="was">요약 카드와 "오늘 복습" 카드가 같은 크기. 개념마다 카드가 하나씩이라 카드 벽이 됨. "이 자료로 퀴즈"가 혼자 한 줄 차지.</td><td>"오늘 복습 N개"를 색을 채운 대표 카드로 맨 위에. 개념은 자료별 한 묶음 안의 줄, 묶음 제목 줄에 퀴즈 버튼. 복습 시점은 알약으로.</td></tr>
+    <tr><td>퀴즈</td><td class="was">진행은 앱바 아래 4px 막대뿐. 선택지는 "① 글자" 그대로, 피드백은 "✓ / ✗" 글자. 하단 버튼이 작고 한쪽에 몰림.</td><td>"3 / 5"와 분할 진행 막대. 선택지는 56dp 높이에 번호 동그라미, 선택·정답·오답 상태가 색과 아이콘으로. 피드백은 결과 띠 + 근거 블록. 하단 고정 버튼.</td></tr>
+    <tr><td>설정</td><td class="was">긴 설명 문단, "현재 사용 중"은 굵은 글씨 한 줄, 검증 결과는 18px 아이콘과 글자.</td><td>사용 중인 제공자를 상태 띠로. 제공자는 고르는 카드 두 장, 키 입력 아래에 검증 결과 띠. 긴 설명은 도움말 두 줄로 축약.</td></tr>
+  </table></div>
+</div></section>
+
+<section id="tok"><div class="wrap">
+  <h2>디자인 토큰</h2>
+  <p class="lead">Material 3 색 역할 그대로 이름 붙였습니다. 씨앗색 <code>#3550DC</code>에서 만들고 아래 값으로 덮어씁니다.</p>
+  <div class="pal">
+    <div class="palp m3 light"><h4>라이트</h4><div class="sws" data-sw></div></div>
+    <div class="palp m3 dark"><h4>다크</h4><div class="sws" data-sw></div></div>
+  </div>
+
+  <h3 class="sub">글자 크기</h3>
+  <div class="type">
+    <div><small>headlineMedium<br>26 / 34 · 800 · -0.8</small><div class="h-l">무엇이 궁금한가요?</div></div>
+    <div><small>titleLarge<br>20 / 28 · 700 · -0.4</small><div class="t-l">경사하강법은 기울기를 따라 내려가는 방법</div></div>
+    <div><small>titleMedium<br>16 / 24 · 700 · -0.2</small><div class="t-m">오늘 복습할 개념 5개</div></div>
+    <div><small>bodyLarge<br>16 / 24 · 400</small><div class="b-l">학습률은 한 번에 얼마나 크게 움직일지를 정하는 값이에요.</div></div>
+    <div><small>bodyMedium<br>14 / 21 · 400</small><div class="b-m mut">졸업에 필요한 총 이수 학점은 130학점이며, 전공필수와 교양필수를 모두 포함합니다.</div></div>
+    <div><small>labelLarge 14.5 · 700<br>labelMedium 12 · 700</small><div class="row" style="flex-wrap:wrap"><span class="btn f sm" style="min-height:40px">복습 퀴즈 시작</span><span class="pill p">개념 지도</span><span class="pill ok">알아요</span><span class="pill no">모르겠어요</span></div></div>
+  </div>
+
+  <h3 class="sub">간격 · 모서리</h3>
+  <div class="scale" style="margin-bottom:24px">
+    <figure><div class="b" style="width:4px"></div>4</figure><figure><div class="b" style="width:8px"></div>8</figure><figure><div class="b" style="width:12px"></div>12</figure><figure><div class="b" style="width:16px"></div>16<br>화면 여백</figure><figure><div class="b" style="width:20px"></div>20</figure><figure><div class="b" style="width:24px"></div>24<br>구역 사이</figure><figure><div class="b" style="width:32px"></div>32</figure>
+  </div>
+  <div class="scale">
+    <figure><div class="r" style="border-radius:12px"></div>12<br>블록·선택지</figure><figure><div class="r" style="border-radius:14px"></div>14<br>버튼·입력창</figure><figure><div class="r" style="border-radius:16px"></div>16<br>카드·묶음</figure><figure><div class="r" style="border-radius:20px"></div>20<br>대표 카드·지도</figure><figure><div class="r" style="border-radius:28px 28px 0 0"></div>28<br>바텀시트 위쪽</figure><figure><div class="r" style="border-radius:99px"></div>999<br>알약·배지</figure>
+  </div>
+
+  <h3 class="sub">높이 표현</h3>
+  <div class="elev">
+    <div style="background:var(--s1)"><b>0단계 · 색 면</b>목록 묶음, 지도 캔버스. 그림자 없이 <code>surfaceContainerLow</code>로만 구분.</div>
+    <div style="background:var(--s0);border:1px solid var(--ol-v)"><b>0단계 · 테두리</b>검색 결과, 선택지처럼 누르는 카드. 흰 면 + <code>outlineVariant</code> 1px.</div>
+    <div style="background:var(--s0);box-shadow:var(--sh1)"><b>1단계</b>지도 블록. 캔버스 위에 살짝 떠 보이게.</div>
+    <div style="background:var(--s0);box-shadow:var(--sh2)"><b>3단계</b>확대 조절 막대, "PDF 추가" 버튼, 바텀시트. 내용 위에 떠 있는 것만.</div>
+  </div>
+</div></section>
+
+<section id="mock" class="stage"><div class="wrap">
+  <h2>화면 목업</h2>
+  <p class="lead">360×760 기준. 3·4번 지도는 블록을 누르면 시트가 열리고 이해도를 바꿀 수 있습니다. 8번 퀴즈는 선택지를 고를 수 있습니다. 위쪽 버튼으로 라이트·다크를 바꿔 보세요.</p>
+  <div class="gal">
+
+  <!-- 1. 홈 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="body">
+      <div class="row" style="justify-content:space-between;margin-right:-12px"><span class="l-m pri">PDF 검색 도우미</span><button class="ib" aria-label="설정"><svg class="ic"><use href="#i-gear"/></svg></button></div>
+      <div class="h-l">무엇이 궁금한가요?</div>
+      <div class="b-m mut" style="margin-top:4px">자료에서 찾아 질문에 맞는 구조로 정리해 드려요.</div>
+      <div class="ask">
+        <div class="ph">질문을 입력하세요</div>
+        <div class="row"><span class="pill"><svg class="ic xs"><use href="#i-file"/></svg>자료 4개에서 찾기</span><span class="grow"></span><button class="send" aria-label="질문하기"><svg class="ic"><use href="#i-up"/></svg></button></div>
+      </div>
+      <div class="sec"><span class="t-m">자주 하는 질문</span></div>
+      <div class="hs">
+        <div class="ex"><span>경사하강법이 이해가 안 돼</span><div class="row"><svg class="ic s"><use href="#i-chat"/></svg><span class="grow"></span><svg class="ic s mut" style="color:var(--on-v)"><use href="#i-ins"/></svg></div></div>
+        <div class="ex"><span>액티비티 생명주기 순서가 헷갈려</span><div class="row"><svg class="ic s"><use href="#i-chat"/></svg><span class="grow"></span><svg class="ic s" style="color:var(--on-v)"><use href="#i-ins"/></svg></div></div>
+        <div class="ex"><span class="clamp3">졸업까지 남은 학기에 뭘 들어야 해?</span><div class="row"><svg class="ic s"><use href="#i-chat"/></svg></div></div>
+      </div>
+      <div class="sec"><span class="t-m">내 자료함</span><button class="link">전체 4개<svg class="ic s"><use href="#i-chev"/></svg></button></div>
+      <div class="card">
+        <div class="li"><div class="tile n"><svg class="ic"><use href="#i-file"/></svg></div><div class="tx"><div class="t-s clamp1">머신러닝 3주차 최적화.pdf</div><div class="b-s mut">42쪽 · 색인 완료</div></div></div>
+        <div class="li"><div class="tile n"><svg class="ic"><use href="#i-file"/></svg></div><div class="tx"><div class="t-s clamp1">모바일프로그래밍 4주차 Activity.pdf</div><div class="b-s mut">36쪽 · 색인 완료</div></div></div>
+        <div class="li"><div class="tile n"><svg class="ic"><use href="#i-file"/></svg></div><div class="tx"><div class="t-s clamp1">2021 대학요람.pdf</div><div class="b-s mut">412쪽 · 색인 완료</div></div></div>
+      </div>
+      <div class="sec"><span class="t-m">최근 만든 지도</span></div>
+      <div class="card">
+        <div class="li"><div class="tile"><svg class="ic"><use href="#i-hub"/></svg></div><div class="tx"><div class="t-s clamp1">경사하강법</div><div class="b-s mut clamp1">경사하강법이 이해가 안 돼</div></div><span class="pill p">개념 지도</span></div>
+        <div class="li"><div class="tile"><svg class="ic"><use href="#i-flow"/></svg></div><div class="tx"><div class="t-s clamp1">Activity 생명주기</div><div class="b-s mut clamp1">액티비티 생명주기 순서가 헷갈려</div></div><span class="pill p">흐름도</span></div>
+      </div>
+    </div>
+    <div class="nav"><div class="on"><span><svg class="ic"><use href="#i-home"/></svg></span>홈</div><div><span><svg class="ic"><use href="#i-hub"/></svg></span>지도</div><div><span><svg class="ic"><use href="#i-search"/></svg></span>검색</div><div><span><svg class="ic"><use href="#i-folder"/></svg></span>자료함</div><div><span class="dot"><svg class="ic"><use href="#i-check"/></svg></span>점검</div></div>
+  </div></div><figcaption><b><i>01</i>홈 (질문)</b>질문 작성 카드가 화면의 주인공. 예시 질문은 옆으로 넘기는 카드라 줄바꿈이 깔끔합니다.</figcaption></figure>
+
+  <!-- 2. 처리 중 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="appbar"><button class="ib" aria-label="뒤로"><svg class="ic"><use href="#i-back"/></svg></button><span class="t-m">답을 만드는 중</span></div>
+    <div class="body">
+      <div class="l-m mut" style="margin-bottom:6px">질문</div>
+      <div class="quote t-m">경사하강법이 이해가 안 돼</div>
+      <div class="row" style="justify-content:space-between;margin-top:24px"><span class="t-s">7단계 중 5단계</span><span class="b-s mut">근거 선별</span></div>
+      <div class="seg"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="r"></i><i></i><i></i></div>
+      <div class="steps">
+        <div class="st d"><b><svg class="ic xs"><use href="#i-tick"/></svg></b><div><div class="t-s">의도 분석</div><div class="b-s mut">개념 이해</div></div></div>
+        <div class="st d"><b><svg class="ic xs"><use href="#i-tick"/></svg></b><div><div class="t-s">지식 구조 설계</div><div class="b-s mut">개념 지도</div></div></div>
+        <div class="st d"><b><svg class="ic xs"><use href="#i-tick"/></svg></b><div><div class="t-s">검색 질의 생성</div><div class="b-s mut">경사하강법 정의 · 학습률 · 기울기 손실 함수</div></div></div>
+        <div class="st d"><b><svg class="ic xs"><use href="#i-tick"/></svg></b><div><div class="t-s">문서 검색</div><div class="b-s mut">후보 18곳 찾음</div></div></div>
+        <div class="st r"><b>5</b><div><div class="t-s pri">근거 선별</div><div class="b-s mut">쓸 만한 구절을 고르고 있어요</div></div></div>
+        <div class="st w"><b>6</b><div><div class="t-s">지식 구조화</div></div></div>
+        <div class="st w"><b>7</b><div><div class="t-s">시각화</div></div></div>
+      </div>
+    </div>
+  </div></div><figcaption><b><i>02</i>질문 처리 중</b>전체 진행률과 이어진 단계 표시. 끝난 단계의 결과는 작은 글씨로 남습니다.</figcaption></figure>
+
+  <!-- 3. 개념 지도 -->
+  <figure class="shot"><div class="phone"><div class="scr" id="mapScr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="appbar"><button class="ib" aria-label="뒤로"><svg class="ic"><use href="#i-back"/></svg></button><span class="t-m">개념 지도</span><button class="ib" aria-label="이 지도로 퀴즈"><svg class="ic"><use href="#i-quiz"/></svg></button><button class="ib" aria-label="일반 RAG와 비교"><svg class="ic"><use href="#i-cmp"/></svg></button></div>
+    <div class="body" style="padding-top:0;padding-bottom:16px">
+      <div class="t-l">경사하강법</div>
+      <div class="b-m mut clamp2" style="margin-top:2px">손실이 줄어드는 방향으로 조금씩 값을 고쳐 가는 최적화 방법이에요.</div>
+      <div class="row" style="gap:8px;margin-top:10px"><span class="pill ok"><svg class="ic xs"><use href="#i-ver"/></svg>원문 근거 확인 8 / 9</span><span class="pill t"><svg class="ic xs"><use href="#i-bulb"/></svg>학습 조언</span></div>
+      <div class="map"><svg class="e" data-edges></svg><div data-nodes></div>
+        <div class="zoom"><button class="ib" aria-label="맞춤"><svg class="ic s"><use href="#i-fit"/></svg></button><button class="ib" aria-label="축소"><svg class="ic s"><use href="#i-minus"/></svg></button><button class="ib" aria-label="확대"><svg class="ic s"><use href="#i-plus"/></svg></button><button class="ib" aria-label="전체 화면"><svg class="ic s"><use href="#i-full"/></svg></button></div>
+      </div>
+      <div class="lg"><span><i class="k"></i>알아요</span><span><i class="u"></i>모르겠어요</span><span><i></i>아직 안 봄</span></div>
+      <div class="b-s mut" style="margin-top:4px">블록을 누르면 근거를, +를 누르면 하위 개념을 볼 수 있어요.</div>
+    </div>
+    <div class="scrim" data-close></div>
+    <div class="sheet" role="dialog" aria-label="블록 상세">
+      <div class="grab"></div>
+      <div class="b-s mut" data-f="rel"></div>
+      <div class="row" style="justify-content:space-between"><div class="t-l" data-f="label"></div><button class="ib" data-close aria-label="닫기" style="margin-right:-12px"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="l-m pri" style="margin-top:6px">쉽게 말하면</div>
+      <div class="b-l" data-f="detail" style="margin-top:2px"></div>
+      <div class="quote" style="margin-top:14px">
+        <div class="b-m" data-f="quote"></div>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span data-f="ver"></span><span class="b-s mut" data-f="src"></span></div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:14px"><button class="btn o grow"><svg class="ic s"><use href="#i-book"/></svg>원문 보기</button><button class="btn tn grow"><svg class="ic s"><use href="#i-hub"/></svg>이 개념으로 지도</button></div>
+      <div class="l-m mut" style="margin-top:16px">이 개념, 이해했나요?</div>
+      <div class="chk"><button class="k" data-set="ok"><svg class="ic s"><use href="#i-ok"/></svg>알아요</button><button class="u" data-set="no"><svg class="ic s"><use href="#i-help"/></svg>모르겠어요</button></div>
+    </div>
+  </div></div><figcaption><b><i>03</i>개념 지도 결과</b>지도가 화면의 대부분. +N 배지는 숨은 하위 개념 수, 빨간 배지는 그 안에 모르는 개념이 있다는 뜻입니다.</figcaption></figure>
+
+  <!-- 4. 바텀시트 (3번을 복제해 시트를 연 상태) -->
+  <figure class="shot"><div class="phone" id="sheetPhone"></div><figcaption><b><i>04</i>블록 상세 시트 (인용 근거)</b>쉬운 설명 → 근거 블록 → 보조 버튼 → 이해도 표시. 가장 자주 누르는 두 버튼이 가장 큽니다.</figcaption></figure>
+
+  <!-- 5. 검색 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="body">
+      <div class="h-l" style="margin-top:12px">내용 검색</div>
+      <div class="b-m mut" style="margin:4px 0 16px">자료 안의 낱말로 바로 찾아요.</div>
+      <div class="field foc"><svg class="ic mut" style="color:var(--on-v)"><use href="#i-search"/></svg><span class="b-l grow">졸업 이수 학점</span><button class="ib" aria-label="지우기"><svg class="ic s"><use href="#i-x"/></svg></button></div>
+      <div class="sec" style="margin-top:16px"><span class="t-s">검색 결과 12건</span><span class="b-s mut">관련도 순</span></div>
+      <div class="card out hit"><div class="row" style="gap:8px"><svg class="ic s pri"><use href="#i-file"/></svg><span class="t-s clamp1 grow">2021 대학요람.pdf</span><span class="pill p">87쪽</span></div><div class="b-m clamp3" style="margin-top:8px">컴퓨터공학부의 <mark>졸업</mark>에 필요한 최저 <mark>이수 학점</mark>은 130<mark>학점</mark>이며, 전공 72학점 이상과 교양 36학점 이상을 포함하여야 한다.</div></div>
+      <div class="card out hit"><div class="row" style="gap:8px"><svg class="ic s pri"><use href="#i-file"/></svg><span class="t-s clamp1 grow">2021 대학요람.pdf</span><span class="pill p">91쪽</span></div><div class="b-m clamp3" style="margin-top:8px">전공필수 과목을 모두 <mark>이수</mark>하고 <mark>졸업</mark>설계를 통과한 자에 한하여 <mark>졸업</mark> 사정 대상이 된다. 편입생의 인정 <mark>학점</mark>은 별도로 정한다.</div></div>
+      <div class="card out hit"><div class="row" style="gap:8px"><svg class="ic s pri"><use href="#i-file"/></svg><span class="t-s clamp1 grow">2021 대학요람.pdf</span><span class="pill p">23쪽</span></div><div class="b-m clamp3" style="margin-top:8px">한 학기 수강 신청 <mark>학점</mark>은 19<mark>학점</mark>을 넘을 수 없으며, 직전 학기 평점이 4.0 이상이면 3<mark>학점</mark>을 더 신청할 수 있다.</div></div>
+    </div>
+    <div class="nav"><div><span><svg class="ic"><use href="#i-home"/></svg></span>홈</div><div><span><svg class="ic"><use href="#i-hub"/></svg></span>지도</div><div class="on"><span><svg class="ic"><use href="#i-search"/></svg></span>검색</div><div><span><svg class="ic"><use href="#i-folder"/></svg></span>자료함</div><div><span class="dot"><svg class="ic"><use href="#i-check"/></svg></span>점검</div></div>
+  </div></div><figcaption><b><i>05</i>검색 결과</b>카드 전체가 원문으로 가는 버튼. 쪽수는 알약, 일치 낱말은 호박색 형광펜으로 표시합니다.</figcaption></figure>
+
+  <!-- 6. 자료함 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="body">
+      <div class="h-l" style="margin-top:12px">자료함</div>
+      <div class="b-m mut" style="margin:4px 0 16px">등록한 PDF가 질문과 검색에 쓰입니다.</div>
+      <div class="card" style="background:var(--pc);color:var(--on-pc);padding:14px 16px;border-radius:20px">
+        <div class="row" style="justify-content:space-between"><span class="l-m">색인하는 중</span><span class="t-s">36%</span></div>
+        <div class="t-m clamp1" style="margin:2px 0 10px">머신러닝 5주차 신경망.pdf</div>
+        <div class="prog" style="background:color-mix(in srgb,var(--on-pc) 16%,transparent)"><i style="width:36%"></i></div>
+        <div class="b-s" style="margin-top:8px;opacity:.85">118쪽 중 42쪽 · 끝나면 바로 질문에 쓸 수 있어요</div>
+      </div>
+      <div class="sec"><span class="t-m">등록한 자료 5개</span></div>
+      <div class="card">
+        <div class="li"><div class="tile n"><svg class="ic"><use href="#i-file"/></svg></div><div class="tx"><div class="t-s clamp1">머신러닝 3주차 최적화.pdf</div><div class="b-s mut">42쪽 · 색인 완료</div></div><button class="ib" aria-label="삭제" disabled style="opacity:.38"><svg class="ic s"><use href="#i-trash"/></svg></button></div>
+        <div class="li"><div class="tile n"><svg class="ic"><use href="#i-file"/></svg></div><div class="tx"><div class="t-s clamp1">모바일프로그래밍 4주차 Activity.pdf</div><div class="b-s mut">36쪽 · 색인 완료</div></div><button class="ib" aria-label="삭제" disabled style="opacity:.38"><svg class="ic s"><use href="#i-trash"/></svg></button></div>
+        <div class="li"><div class="tile n"><svg class="ic"><use href="#i-file"/></svg></div><div class="tx"><div class="t-s clamp1">2021 대학요람.pdf</div><div class="b-s mut">412쪽 · 색인 완료</div></div><button class="ib" aria-label="삭제" disabled style="opacity:.38"><svg class="ic s"><use href="#i-trash"/></svg></button></div>
+        <div class="li" style="align-items:flex-start;padding-top:12px;padding-bottom:12px"><div class="tile" style="background:var(--tc);color:var(--on-tc)"><svg class="ic"><use href="#i-clock"/></svg></div><div class="tx"><div class="t-s clamp1">모바일프로그래밍 6주차 Intent.pdf</div><div class="row" style="gap:6px;margin-top:4px"><span class="pill t">색인 미완료 12 / 64쪽</span></div><div class="b-s mut" style="margin-top:4px">색인이 끝나면 눌러서 이어서 색인할 수 있어요</div></div><button class="ib" aria-label="삭제" disabled style="opacity:.38"><svg class="ic s"><use href="#i-trash"/></svg></button></div>
+        <div class="li"><div class="tile" style="background:var(--pc);color:var(--on-pc)"><svg class="ic"><use href="#i-file"/></svg></div><div class="tx"><div class="t-s clamp1">머신러닝 5주차 신경망.pdf</div><div class="b-s pri">색인 중 · 42 / 118쪽</div></div></div>
+      </div>
+    </div>
+    <button class="btn f" disabled style="position:absolute;right:16px;bottom:88px;border-radius:18px;height:56px;box-shadow:var(--sh2);opacity:.5"><svg class="ic"><use href="#i-plus"/></svg>PDF 추가</button>
+    <div class="nav"><div><span><svg class="ic"><use href="#i-home"/></svg></span>홈</div><div><span><svg class="ic"><use href="#i-hub"/></svg></span>지도</div><div><span><svg class="ic"><use href="#i-search"/></svg></span>검색</div><div class="on"><span><svg class="ic"><use href="#i-folder"/></svg></span>자료함</div><div><span class="dot"><svg class="ic"><use href="#i-check"/></svg></span>점검</div></div>
+  </div></div><figcaption><b><i>06</i>자료함 (색인 진행)</b>진행 상황은 상단 강조 카드로. 색인 중에는 지금처럼 추가·삭제가 비활성으로 보입니다.</figcaption></figure>
+
+  <!-- 7. 점검 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="body">
+      <div class="h-l" style="margin:12px 0 16px">학습 점검</div>
+      <div class="hero">
+        <div class="row" style="align-items:flex-end;gap:10px"><span class="num">5</span><span class="t-m" style="padding-bottom:6px">개, 오늘 복습할 개념</span></div>
+        <div class="sm2" style="margin-top:4px">머신러닝 3주차 최적화.pdf 3 · 모바일프로그래밍 4주차 Activity.pdf 2</div>
+        <button class="btn"><svg class="ic s"><use href="#i-quiz"/></svg>복습 퀴즈 시작</button>
+      </div>
+      <div class="card" style="padding:14px 16px;margin-top:12px">
+        <div class="row" style="justify-content:space-between"><span class="t-s">12개 중 7개 이해</span><span class="b-s mut">58%</span></div>
+        <div class="duo"><i style="width:58%"></i></div>
+        <div class="b-s mut">퀴즈로 확인 5 · 스스로 표시 7</div>
+      </div>
+      <div class="sec"><div><div class="t-s clamp1" style="max-width:190px">머신러닝 3주차 최적화.pdf</div><div class="b-s mut">모름 2 / 전체 5</div></div><button class="btn tn sm"><svg class="ic xs"><use href="#i-quiz"/></svg>이 자료로 퀴즈</button></div>
+      <div class="card">
+        <div class="li"><svg class="ic" style="color:var(--no)"><use href="#i-help"/></svg><div class="tx"><div class="t-s">학습률</div><div class="row" style="gap:6px;margin-top:2px"><span class="pill no" style="height:20px;padding:0 8px;font-size:11px">오늘 복습</span><span class="b-s mut">퀴즈로 확인 · 14쪽</span></div></div><button class="ib" aria-label="표시 바꾸기"><svg class="ic"><use href="#i-more"/></svg></button></div>
+        <div class="li"><svg class="ic" style="color:var(--no)"><use href="#i-help"/></svg><div class="tx"><div class="t-s">너무 크면 발산</div><div class="row" style="gap:6px;margin-top:2px"><span class="pill no" style="height:20px;padding:0 8px;font-size:11px">오늘 복습</span><span class="b-s mut">15쪽</span></div></div><button class="ib" aria-label="표시 바꾸기"><svg class="ic"><use href="#i-more"/></svg></button></div>
+        <div class="li"><svg class="ic" style="color:var(--ok)"><use href="#i-ok"/></svg><div class="tx"><div class="t-s">기울기</div><div class="b-s mut" style="margin-top:2px">3일 뒤 복습 · 퀴즈로 확인 · 12쪽</div></div><button class="ib" aria-label="표시 바꾸기"><svg class="ic"><use href="#i-more"/></svg></button></div>
+        <div class="li"><svg class="ic" style="color:var(--ok)"><use href="#i-ok"/></svg><div class="tx"><div class="t-s">확률적 경사하강법</div><div class="b-s mut" style="margin-top:2px">7일 뒤 복습 · 18쪽</div></div><button class="ib" aria-label="표시 바꾸기"><svg class="ic"><use href="#i-more"/></svg></button></div>
+      </div>
+    </div>
+    <div class="nav"><div><span><svg class="ic"><use href="#i-home"/></svg></span>홈</div><div><span><svg class="ic"><use href="#i-hub"/></svg></span>지도</div><div><span><svg class="ic"><use href="#i-search"/></svg></span>검색</div><div><span><svg class="ic"><use href="#i-folder"/></svg></span>자료함</div><div class="on"><span><svg class="ic"><use href="#i-check"/></svg></span>점검</div></div>
+  </div></div><figcaption><b><i>07</i>점검 탭</b>"오늘 복습"이 대표 카드. 개념은 자료별 한 묶음, 누르면 지금처럼 그 개념을 다시 물어봅니다.</figcaption></figure>
+
+  <!-- 8. 퀴즈 문제 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="appbar"><button class="ib" aria-label="닫기"><svg class="ic"><use href="#i-x"/></svg></button><span class="t-m">복습 퀴즈</span><span class="t-s mut" style="padding-right:16px">3 / 5</span></div>
+    <div style="padding:0 16px"><div class="seg" style="margin:0"><i class="d"></i><i class="d"></i><i class="d"></i><i></i><i></i></div></div>
+    <div class="body" style="padding-top:20px">
+      <div class="row" style="gap:8px"><span class="pill p">학습률</span><span class="b-s mut">객관식</span></div>
+      <div class="t-l" style="margin:12px 0 20px;font-size:19px">학습률을 너무 크게 잡으면 경사하강법에서 어떤 일이 일어날까요?</div>
+      <div data-opts>
+        <button class="opt"><b>1</b>최솟값에 더 빠르고 정확하게 도달한다</button>
+        <button class="opt sel"><b>2</b>최솟값을 지나쳐 손실이 발산할 수 있다</button>
+        <button class="opt"><b>3</b>기울기가 항상 0이 된다</button>
+        <button class="opt"><b>4</b>학습이 멈추지만 손실은 그대로다</button>
+      </div>
+    </div>
+    <div class="foot"><button class="btn x" style="color:var(--on-v);font-weight:600">이 문제 이상해요</button><span class="grow"></span><button class="btn f" style="min-width:132px">정답 확인</button></div>
+  </div></div><figcaption><b><i>08</i>퀴즈 문제 (객관식)</b>몇 번째 문제인지 숫자와 막대로. 선택지는 56dp 높이, 주 버튼은 하단에 고정됩니다.</figcaption></figure>
+
+  <!-- 9. 퀴즈 피드백 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="appbar"><button class="ib" aria-label="닫기"><svg class="ic"><use href="#i-x"/></svg></button><span class="t-m">복습 퀴즈</span><span class="t-s mut" style="padding-right:16px">4 / 5</span></div>
+    <div style="padding:0 16px"><div class="seg" style="margin:0"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i></i></div></div>
+    <div class="body" style="padding-top:20px">
+      <div class="row" style="gap:8px"><span class="pill p">onPause</span><span class="b-s mut">OX</span></div>
+      <div class="t-m" style="margin:10px 0 14px;font-size:17px;line-height:25px">onPause()는 Activity가 화면에서 완전히 사라진 뒤에 호출된다.</div>
+      <div class="ox"><div class="bad">O<small>내 답</small></div><div class="good">X<small>정답</small></div></div>
+      <div class="fb no"><div class="row" style="gap:8px"><svg class="ic"><use href="#i-x"/></svg><span class="t-m">정답은 X</span><span class="grow"></span><span class="l-m">내일 다시 복습</span></div></div>
+      <div class="b-m" style="margin-top:12px">onPause()는 Activity가 포커스를 잃기 시작할 때 호출돼요. 완전히 가려진 뒤에는 onStop()이 불립니다.</div>
+      <div class="quote" style="margin-top:12px">
+        <div class="b-m">"다른 Activity가 앞에 나타나 포커스를 잃으면 시스템은 onPause()를 호출한다."</div>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="pill ok"><svg class="ic xs"><use href="#i-ver"/></svg>원문 확인</span><span class="b-s mut">모바일프로그래밍 4주차 Activity.pdf · 9쪽</span></div>
+      </div>
+      <button class="btn o sm" style="align-self:flex-start;margin-top:10px;min-height:40px"><svg class="ic s"><use href="#i-book"/></svg>원문 보기</button>
+    </div>
+    <div class="foot"><button class="btn x" style="color:var(--on-v);font-weight:600">이 문제 이상해요</button><span class="grow"></span><button class="btn f" style="min-width:132px">다음 문제</button></div>
+  </div></div><figcaption><b><i>09</i>퀴즈 정답 피드백 (OX)</b>내 답과 정답을 색·글자로 함께 표시. 근거 블록은 지도 시트와 같은 모양입니다.</figcaption></figure>
+
+  <!-- 10. 설정 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="appbar"><button class="ib" aria-label="뒤로"><svg class="ic"><use href="#i-back"/></svg></button><span class="t-m">설정</span></div>
+    <div class="body">
+      <div class="t-l">AI 제공자와 API 키</div>
+      <div class="b-m mut" style="margin-top:4px">질문을 분석하고 구조로 정리할 AI를 고르세요. 키 없이도 검색 탭은 쓸 수 있어요.</div>
+      <div class="note ok" style="margin-top:14px"><svg class="ic s"><use href="#i-ok"/></svg><span>현재 사용 중: Anthropic (Claude)</span></div>
+      <div class="prov"><div class="on"><div class="t-s">Anthropic</div><div class="b-s" style="opacity:.8">Claude</div></div><div><div class="t-s">OpenAI</div><div class="b-s mut">GPT</div></div></div>
+      <div class="fl">Anthropic API 키</div>
+      <div class="field"><span class="b-l grow" style="letter-spacing:.12em">••••••••••••••••</span><button class="ib" aria-label="보이기"><svg class="ic s"><use href="#i-eye"/></svg></button></div>
+      <div class="b-s mut" style="margin:6px 2px 0">sk-ant-로 시작 · 키는 이 기기에만 저장됩니다</div>
+      <div class="row" style="gap:8px;margin-top:14px"><button class="btn f grow"><svg class="ic s"><use href="#i-tick"/></svg>적용하기</button><button class="btn x">키 지우기</button></div>
+      <div class="note ok" style="margin-top:12px"><svg class="ic s"><use href="#i-ver"/></svg><span>키를 확인했습니다.</span></div>
+      <div class="sec"><span class="t-m">학습 정보</span></div>
+      <div class="card"><div class="li"><div class="tile"><svg class="ic"><use href="#i-school"/></svg></div><div class="tx"><div class="t-s">내 이수 내역</div><div class="b-s mut">과목 14개 · 로드맵과 수강 계획에 쓰입니다</div></div><svg class="ic mut" style="color:var(--on-v);margin-right:8px"><use href="#i-chev"/></svg></div></div>
+    </div>
+  </div></div><figcaption><b><i>10</i>설정 (제공자 선택 + 키 검증)</b>지금 쓰는 제공자와 검증 결과를 띠로 표시. [적용하기]의 동작은 그대로입니다.</figcaption></figure>
+
+  <!-- 11. 흐름도 -->
+  <figure class="shot"><div class="phone"><div class="scr">
+    <div class="stat"><span>9:41</span><span><u></u><u></u></span></div>
+    <div class="appbar"><button class="ib" aria-label="뒤로"><svg class="ic"><use href="#i-back"/></svg></button><span class="t-m">흐름도</span><button class="ib" aria-label="이 지도로 퀴즈"><svg class="ic"><use href="#i-quiz"/></svg></button><button class="ib" aria-label="일반 RAG와 비교"><svg class="ic"><use href="#i-cmp"/></svg></button></div>
+    <div class="body" style="padding-top:0">
+      <div class="t-l">Activity 생명주기</div>
+      <div class="b-m mut" style="margin-top:2px">화면이 만들어지고 사라질 때까지 호출되는 순서예요.</div>
+      <div class="row" style="gap:8px;margin:10px 0 16px"><span class="pill ok"><svg class="ic xs"><use href="#i-ver"/></svg>원문 근거 확인 6 / 6</span></div>
+      <div class="fw ok"><b>1</b><div><code>onCreate()</code><div class="b-s">화면을 처음 만들고 초기화해요</div></div></div>
+      <div class="fw ok"><b>2</b><div><code>onStart()</code><div class="b-s">화면이 보이기 시작해요</div></div></div>
+      <div class="fw"><b>3</b><div><code>onResume()</code><div class="b-s mut">사용자와 상호작용할 수 있어요</div></div></div>
+      <div class="fw no"><b>4</b><div><code>onPause()</code><div class="b-s">포커스를 잃기 시작해요</div></div></div>
+      <div class="fw"><b>5</b><div><code>onStop()</code><div class="b-s mut">화면이 완전히 가려졌어요</div></div></div>
+      <div class="fw"><b>6</b><div><code>onDestroy()</code><div class="b-s mut">화면이 없어지기 직전이에요</div></div></div>
+      <div class="lg"><span><i class="k"></i>알아요</span><span><i class="u"></i>모르겠어요</span><span><i></i>아직 안 봄</span></div>
+    </div>
+  </div></div><figcaption><b><i>11</i>흐름도 결과 (덤)</b>다른 구조도 같은 블록 색 규칙과 헤더 구성을 따릅니다. 트리·로드맵·계획표도 같은 방식.</figcaption></figure>
+
+  </div>
+</div></section>
+
+<section id="impl"><div class="wrap">
+  <h2>구현 메모</h2>
+  <p class="lead">새 기능 없이 테마와 공용 위젯만으로 옮길 수 있게 정리했습니다. <code>package:material_ui</code>는 Flutter material API와 같으므로 아래 이름을 그대로 씁니다.</p>
+
+  <h3 class="sub" style="margin-top:0">1. 테마 — <code>lib/ui/theme.dart</code>를 새로 만들고 <code>main.dart</code>에서 사용</h3>
+<pre>ThemeData buildTheme(Brightness b) {
+  final light = b == Brightness.light;
+  final cs = ColorScheme.fromSeed(seedColor: const Color(0xFF3550DC), brightness: b).copyWith(
+    primary: light ? const Color(0xFF3550DC) : const Color(0xFFB9C3FF),
+    primaryContainer: light ? const Color(0xFFE0E5FF) : const Color(0xFF2A3BA8),
+    tertiary: light ? const Color(0xFF8A5200) : const Color(0xFFFFC16B),
+    tertiaryContainer: light ? const Color(0xFFFFE9C7) : const Color(0xFF5A3A00),
+    surface: light ? const Color(0xFFFAFAFD) : const Color(0xFF111320),
+    surfaceContainerLowest: light ? Colors.white : const Color(0xFF0C0E18),
+    surfaceContainerLow: light ? const Color(0xFFF4F5FA) : const Color(0xFF181B29),
+    surfaceContainer: light ? const Color(0xFFEEF0F7) : const Color(0xFF1D2030),
+    surfaceContainerHigh: light ? const Color(0xFFE7E9F2) : const Color(0xFF272A3B),
+    surfaceContainerHighest: light ? const Color(0xFFE0E3EE) : const Color(0xFF323548),
+    onSurfaceVariant: light ? const Color(0xFF555B73) : const Color(0xFFB4B9D0),
+    outlineVariant: light ? const Color(0xFFD5D8E5) : const Color(0xFF3A3E53),
+  );
+  TextStyle t(double size, double height, FontWeight w, [double ls = 0]) =&gt;
+      TextStyle(fontSize: size, height: height / size, fontWeight: w, letterSpacing: ls);
+  final r14 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+  return ThemeData(
+    colorScheme: cs,
+    scaffoldBackgroundColor: cs.surface,
+    fontFamily: 'Pretendard',            // 폰트 파일을 넣지 않으면 이 줄을 빼고 기기 기본 글꼴 사용
+    extensions: [StudyColors.of(b)],     // known / unknown 색 (아래)
+    textTheme: TextTheme(
+      headlineMedium: t(26, 34, FontWeight.w800, -0.8),
+      titleLarge: t(20, 28, FontWeight.w700, -0.4),
+      titleMedium: t(16, 24, FontWeight.w700, -0.2),
+      titleSmall: t(14, 20, FontWeight.w700, -0.1),
+      bodyLarge: t(16, 24, FontWeight.w400),
+      bodyMedium: t(14, 21, FontWeight.w400),
+      bodySmall: t(12.5, 18, FontWeight.w400),
+      labelLarge: t(14.5, 20, FontWeight.w700, -0.1),
+      labelMedium: t(12, 16, FontWeight.w700),
+    ),
+    appBarTheme: AppBarTheme(backgroundColor: cs.surface, scrolledUnderElevation: 0,
+        titleTextStyle: t(16, 24, FontWeight.w700, -0.2).copyWith(color: cs.onSurface)),
+    cardTheme: CardThemeData(elevation: 0, margin: EdgeInsets.zero, color: cs.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+    navigationBarTheme: NavigationBarThemeData(height: 72, elevation: 0,
+        backgroundColor: cs.surfaceContainerLow, indicatorColor: cs.primaryContainer),
+    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: cs.surfaceContainerHigh,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: cs.primary, width: 1.5))),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(64, 48), shape: r14)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48), shape: r14)),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(minimumSize: const Size(48, 48))),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: cs.primary, foregroundColor: cs.onPrimary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+    bottomSheetTheme: BottomSheetThemeData(showDragHandle: true, backgroundColor: cs.surfaceContainerLow,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28)))),
+    chipTheme: ChipThemeData(shape: const StadiumBorder(), side: BorderSide.none,
+        backgroundColor: cs.surfaceContainerHigh, labelStyle: t(12, 16, FontWeight.w700)),
+    progressIndicatorTheme: ProgressIndicatorThemeData(linearMinHeight: 6,
+        linearTrackColor: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(99)),
+    listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.fromLTRB(14, 4, 8, 4), minVerticalPadding: 8),
+    dialogTheme: DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))),
+    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: r14),
+    dividerTheme: DividerThemeData(color: cs.outlineVariant, space: 1, thickness: 1),
+  );
+}
+
+/// 이해도 색. 지금 흩어져 있는 knownColor / unknownColor / Color(0xFF12A46B) 를 모두 대체.
+class StudyColors extends ThemeExtension&lt;StudyColors&gt; {
+  // known, knownContainer, onKnownContainer, unknown, unknownContainer, onUnknownContainer
+  // 라이트: 0B7D4E, D9F4E5, 064D30, C7343A, FFE1E1, 7A1218
+  // 다크:   5FD9A0, 0F4A30, C6F5DC, FF9A9A, 6B1C20, FFE1E1
+}</pre>
+  <p class="lead" style="margin-top:12px;font-size:14.5px">Flutter 버전이 낮아 <code>CardThemeData</code>·<code>DialogThemeData</code>가 없으면 <code>CardTheme</code>·<code>DialogTheme</code>로 바꿉니다. Pretendard를 쓰려면 <code>pubspec.yaml</code>의 <code>fonts:</code>에 파일만 추가하면 됩니다(선택).</p>
+
+  <h3 class="sub">2. 공용 위젯 — <code>lib/ui/common.dart</code></h3>
+  <div class="memo">
+    <article><h3>고치는 것</h3><ul>
+      <li><b>PageHeader</b> — 직접 적은 26px 대신 <code>headlineMedium</code>·<code>bodyMedium</code>, 아래 여백 16.</li>
+      <li><b>SectionTitle</b> — <code>titleMedium</code> + 오른쪽 <code>trailing</code> 위젯 자리(전체 보기, 퀴즈 버튼).</li>
+      <li><b>EmptyState</b> — 카드 대신 여백 위에 64dp 원형 아이콘 타일 + 제목 한 줄 + 설명 + 버튼.</li>
+      <li><b>IndexProgress</b> — <code>primaryContainer</code> 카드, 제목·퍼센트·쪽수·6dp 막대.</li>
+    </ul></article>
+    <article><h3>새로 넣는 것</h3><ul>
+      <li><b>AppSpace</b> — 간격 상수 4·8·12·16·20·24·32. 화면 여백은 모두 16.</li>
+      <li><b>GroupCard</b> — 여러 줄을 한 면으로 묶고 사이에 구분선. 줄마다 카드를 두르던 곳을 대체.</li>
+      <li><b>IconTile</b> — 40dp, 모서리 12의 아이콘 타일(자료·지도 종류).</li>
+      <li><b>StatusPill</b> — 26dp 알약. <code>tone: primary / known / unknown / warn / neutral</code>.</li>
+      <li><b>QuoteBlock</b> — 인용문 + 원문 확인 알약 + "자료명 · 쪽". 시트·퀴즈·비교 화면이 함께 씀.</li>
+      <li><b>StepTimeline</b> — 선으로 이어진 단계 목록(완료·진행·대기·실패). 결과 화면과 퀴즈 준비 화면이 함께 씀.</li>
+      <li><b>SegmentProgress</b> — N칸 분할 진행 막대(처리 단계, 퀴즈 문제 수).</li>
+      <li><b>ErrorCard</b> — <code>errorContainer</code> 카드 + [다시 시도]. 두 화면에 복사돼 있는 것을 하나로.</li>
+    </ul></article>
+  </div>
+
+  <h3 class="sub">3. 화면별 변경 목록</h3>
+  <div class="memo">
+    <article><h3>app_shell.dart</h3><ul>
+      <li><code>NavigationBar</code>는 그대로, 모양은 테마가 담당.</li>
+      <li>점검 탭 아이콘에 오늘 복습 개수 <code>Badge</code>(이미 계산하는 <code>checks</code>의 <code>isDue</code> 개수).</li>
+      <li>스낵바는 떠 있는 모양(테마).</li>
+    </ul></article>
+    <article><h3>ask_tab.dart</h3><ul>
+      <li>입력창을 <code>Container</code>(테두리 1.5 primary, 모서리 20) 안의 테두리 없는 <code>TextField</code> + 아래 줄(자료 수 알약, 44dp 원형 <code>IconButton.filled</code>)로.</li>
+      <li>예시 질문: <code>Wrap</code>+<code>ActionChip</code> → 가로 <code>ListView</code>의 176dp 카드. 눌렀을 때 입력창에 넣는 동작은 그대로.</li>
+      <li>자료함: <code>GroupCard</code> + <code>SectionTitle(trailing: 전체 N개)</code>. 최근 지도: <code>IconTile</code> + <code>StatusPill</code>.</li>
+    </ul></article>
+    <article><h3>result_page.dart</h3><ul>
+      <li><code>_ProgressView</code>: 질문은 <code>QuoteBlock</code> 모양, <code>SegmentProgress(7)</code> + <code>StepTimeline</code>. 첫 호출 중에는 1~3단계를 한 덩어리로 "진행"만 표시(스피너 3개 제거).</li>
+      <li><code>_CachedBanner</code>: <code>secondaryContainer</code> 알약형 띠, 모서리 12, 좌우 여백 16.</li>
+      <li>오류는 <code>ErrorCard</code>.</li>
+    </ul></article>
+    <article><h3>structure_view.dart · concept_map_view.dart</h3><ul>
+      <li>헤더: 제목 <code>titleLarge</code>, 요약 2줄, [근거 확인 n/m]·[학습 조언]을 한 줄 알약으로.</li>
+      <li>캔버스: 모서리 20, <code>CustomPaint</code> 점 격자(16dp), 연결선은 <code>outline</code> 1.5 곡선.</li>
+      <li><code>NodeChip</code>: 모서리 12, 상태별 container 색 + 오른쪽 위 상태 아이콘(색만으로 구분하지 않기).</li>
+      <li><code>_ToggleBadge</code>: 높이 22 유지, 터치 영역 40. 확대 조절은 <code>Material(elevation: 3, 모서리 14)</code> 막대.</li>
+      <li>범례는 캔버스 아래 한 줄. 트리·흐름·로드맵·계획표도 같은 헤더와 블록 색 규칙.</li>
+    </ul></article>
+    <article><h3>node_sheet.dart</h3><ul>
+      <li><code>showDragHandle</code>(테마), 좌우 20.</li>
+      <li>순서: 관계(<code>bodySmall</code>) → 제목(<code>titleLarge</code>) → "쉽게 말하면" → <code>QuoteBlock</code> → [원문 보기](Outlined)·[이 개념으로 지도](FilledButton.tonal) → 이해도 두 버튼(52dp).</li>
+      <li>근거 미확인이면 <code>QuoteBlock</code>의 알약만 warn 톤으로.</li>
+    </ul></article>
+    <article><h3>search_tab.dart · maps_tab.dart</h3><ul>
+      <li>입력창 장식 코드 삭제(테마가 담당).</li>
+      <li><code>SearchResultCard</code>: 흰 면 + 1px 테두리, 쪽수 <code>StatusPill</code>, "원문 보기 ›" 줄 삭제.</li>
+      <li><code>HighlightedText</code> 강조색: <code>tertiary</code> 26% 배경 + 굵게.</li>
+      <li>지도 목록: <code>GroupCard</code> + <code>IconTile</code>, 날짜·종류는 부제 한 줄.</li>
+    </ul></article>
+    <article><h3>document_tab.dart</h3><ul>
+      <li>상단 <code>IndexProgress</code> 카드.</li>
+      <li>목록은 <code>GroupCard</code>, 미완료 자료는 warn 알약 + 안내 한 줄(누르면 이어서 색인, 그대로).</li>
+      <li>[PDF 추가]를 <code>FloatingActionButton.extended</code>로. <code>onAdd == null</code>이면 흐리게.</li>
+    </ul></article>
+    <article><h3>check_tab.dart</h3><ul>
+      <li>순서를 바꿔 "오늘 복습" 카드(<code>primary</code> 채움, 흰 버튼)를 맨 위, 이해 요약은 그 아래.</li>
+      <li>자료별 제목 줄 오른쪽에 <code>FilledButton.tonal</code> [이 자료로 퀴즈].</li>
+      <li><code>_row</code>: 카드 삭제, <code>GroupCard</code> 안의 줄. "오늘 복습"은 unknown 알약.</li>
+    </ul></article>
+    <article><h3>quiz_page.dart</h3><ul>
+      <li>앱바 오른쪽 "n / 전체", 아래 <code>SegmentProgress</code>. 준비 화면은 <code>StepTimeline</code>.</li>
+      <li>문제 글은 카드 없이 <code>titleLarge</code>. 선택지는 높이 56 + 번호 동그라미, OX는 84dp 두 칸에 "내 답 / 정답" 표시.</li>
+      <li><code>_Feedback</code>: 결과 띠(container 색 + 아이콘) + 해설 + <code>QuoteBlock</code>. "✓ ✗" 글자 대신 아이콘.</li>
+      <li>하단 버튼 줄은 위쪽 구분선과 함께 고정, 주 버튼 최소 너비 132.</li>
+    </ul></article>
+    <article><h3>settings_page.dart · courses_page.dart · 기타</h3><ul>
+      <li>"현재 사용 중"과 검증 결과를 상태 띠(known / error container)로. 색 직접 지정 삭제.</li>
+      <li><code>SegmentedButton</code> → 선택 카드 두 장(제공자명 + 모델명). 선택 로직은 그대로.</li>
+      <li>긴 설명은 2줄로 줄이고 나머지는 입력창 <code>helperText</code>로.</li>
+      <li>이수 내역·비교·뷰어: 입력창과 카드가 테마를 따르도록 개별 <code>border</code>·<code>Card(elevation: 0)</code> 지정 삭제.</li>
+    </ul></article>
+  </div>
+</div></section>
+
+<div class="wrap"><footer>기능·문구의 뜻·화면 이동은 현재 앱과 같습니다. 이 페이지는 외부 글꼴·이미지 없이 이 파일 하나로 열립니다.</footer></div>
+
+<script>
+(function(){
+  /* 라이트 / 다크 */
+  var body=document.body,tgl=document.getElementById('tgl');
+  function setDark(d){body.classList.toggle('dark',d);tgl.querySelector('span').textContent=d?'라이트 모드로 보기':'다크 모드로 보기';tgl.setAttribute('aria-pressed',d)}
+  setDark(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+  tgl.addEventListener('click',function(){setDark(!body.classList.contains('dark'))});
+
+  /* 색 견본 */
+  var roles=[['primary','--p','--on-p'],['primaryContainer','--pc','--on-pc'],['secondary','--s','--bg'],['secondaryContainer','--sc','--on-sc'],
+    ['tertiary','--t','--bg'],['tertiaryContainer','--tc','--on-tc'],['surface','--bg','--on'],['surfaceContainerLowest','--s0','--on'],
+    ['surfaceContainerLow','--s1','--on'],['surfaceContainer','--s2','--on'],['surfaceContainerHigh','--s3','--on'],['surfaceContainerHighest','--s4','--on'],
+    ['onSurface','--on','--bg'],['onSurfaceVariant','--on-v','--bg'],['outline','--ol','--bg'],['outlineVariant','--ol-v','--on'],
+    ['known (알아요)','--ok','--bg'],['knownContainer','--okc','--on-okc'],['unknown (모르겠어요)','--no','--bg'],['unknownContainer','--noc','--on-noc']];
+  document.querySelectorAll('[data-sw]').forEach(function(box){
+    var cs=getComputedStyle(box.parentNode);
+    box.innerHTML=roles.map(function(r){return '<div class="sw" style="background:var('+r[1]+');color:var('+r[2]+')"><b>'+r[0]+'</b><span>'+cs.getPropertyValue(r[1]).trim()+'</span></div>'}).join('');
+  });
+
+  /* 개념 지도 */
+  var W=96,H=44;
+  var N=[
+    {id:'opt',l:'최적화 알고리즘',x:116,y:14,rel:'상위 개념',d:'어떤 값을 가장 좋게 만드는 답을 찾아가는 방법들을 통틀어 부르는 말이에요.',q:'최적화 알고리즘은 목적 함수의 값을 최소 또는 최대로 만드는 매개변수를 찾는다.',pg:3},
+    {id:'mom',l:'모멘텀',x:8,y:88,side:1,rel:'같은 수준의 개념',d:'이전에 움직이던 방향을 조금 기억해서 더 부드럽게 내려가는 방법이에요.',q:'모멘텀은 이전 갱신량의 일부를 현재 갱신에 더한다.',pg:21,bad:1},
+    {id:'gd',l:'경사하강법',x:116,y:88,c:1,rel:'중심 개념',d:'산에서 가장 가파른 내리막을 따라 한 걸음씩 내려가듯, 손실이 줄어드는 방향으로 값을 조금씩 고쳐요.',q:'경사하강법은 손실 함수의 기울기의 반대 방향으로 매개변수를 반복해서 갱신한다.',pg:11},
+    {id:'sgd',l:'확률적 경사하강법',x:224,y:88,side:1,st:'ok',rel:'같은 수준의 개념',d:'전체 데이터 대신 일부만 뽑아 기울기를 구해서 더 빨리 갱신하는 방법이에요.',q:'확률적 경사하강법은 매 단계에서 무작위로 고른 표본으로 기울기를 추정한다.',pg:18},
+    {id:'grad',l:'기울기',x:8,y:170,p:'gd',st:'ok',badge:'+2',rel:'경사하강법의 하위 개념',d:'지금 위치에서 손실이 어느 쪽으로 얼마나 가파르게 변하는지를 나타내는 값이에요.',q:'기울기는 각 매개변수에 대한 손실 함수의 편미분으로 이루어진 벡터이다.',pg:12},
+    {id:'lr',l:'학습률',x:116,y:170,p:'gd',st:'no',badge:'−',rel:'경사하강법의 하위 개념',d:'한 번에 얼마나 크게 움직일지를 정하는 값이에요. 보폭이라고 생각하면 돼요.',q:'학습률은 기울기 방향으로 매개변수를 얼마나 이동시킬지 결정하는 값이다.',pg:14},
+    {id:'loss',l:'손실 함수',x:224,y:170,p:'gd',badge:'+3',al:1,rel:'경사하강법의 하위 개념',d:'예측이 정답에서 얼마나 벗어났는지를 숫자 하나로 나타낸 것이에요.',q:'손실 함수는 모델의 예측값과 실제값의 차이를 측정한다.',pg:8},
+    {id:'big',l:'너무 크면 발산',x:62,y:252,p:'lr',st:'no',rel:'학습률의 하위 개념',d:'보폭이 너무 크면 가장 낮은 곳을 지나쳐서 오히려 점점 멀어져요.',q:'학습률이 지나치게 크면 최솟값을 지나쳐 손실이 발산할 수 있다.',pg:15},
+    {id:'small',l:'너무 작으면 느린 수렴',x:170,y:252,p:'lr',rel:'학습률의 하위 개념',d:'보폭이 너무 작으면 내려가긴 하지만 도착하는 데 아주 오래 걸려요.',q:'학습률이 너무 작으면 수렴하는 데 많은 반복이 필요하다.',pg:15}
+  ];
+  var by={};N.forEach(function(n){by[n.id]=n});
+  function curve(a,b){var x1=a.x+W/2,y1=a.y+H,x2=b.x+W/2,y2=b.y,m=(y1+y2)/2;return 'M'+x1+' '+y1+'C'+x1+' '+m+' '+x2+' '+m+' '+x2+' '+y2}
+  function drawMap(scr){
+    var e='',h='';
+    e+='<path d="'+curve(by.opt,by.gd)+'"/>';
+    N.forEach(function(n){
+      if(n.p)e+='<path data-of="'+n.p+'" d="'+curve(by[n.p],n)+'"/>';
+      if(n.side){var y=n.y+H/2;e+='<path stroke-dasharray="4 4" d="M'+(n.x<116?n.x+W:n.x)+' '+y+'H'+(n.x<116?116:212)+'"/>'}
+      h+='<button class="nd'+(n.c?' c':'')+(n.st?' '+n.st:'')+'" data-id="'+n.id+'"'+(n.p?' data-of="'+n.p+'"':'')+' style="left:'+n.x+'px;top:'+n.y+'px">'+n.l+'<em></em></button>';
+      if(n.badge)h+='<button class="bdg'+(n.al?' al':'')+'" data-tog="'+n.id+'" aria-label="하위 개념 접기·펼치기" style="left:'+(n.x+W/2-14)+'px;top:'+(n.y+H-9)+'px">'+n.badge+'</button>';
+    });
+    scr.querySelector('[data-edges]').innerHTML=e;
+    scr.querySelector('[data-nodes]').innerHTML=h;
+    marks(scr);
+  }
+  function marks(scr){scr.querySelectorAll('.nd').forEach(function(b){var em=b.querySelector('em');
+    em.innerHTML=b.classList.contains('ok')?'<svg class="ic" style="width:10px;height:10px;stroke-width:3.5"><use href="#i-tick"/></svg>':(b.classList.contains('no')?'?':'')})}
+  function openSheet(scr,id){
+    var n=by[id];scr.dataset.cur=id;
+    var f=function(k){return scr.querySelector('[data-f="'+k+'"]')};
+    f('rel').textContent=n.rel;f('label').textContent=n.l;f('detail').textContent=n.d;f('quote').textContent='"'+n.q+'"';
+    f('ver').innerHTML=n.bad?'<span class="pill t"><svg class="ic xs"><use href="#i-warn"/></svg>근거 미확인</span>':'<span class="pill ok"><svg class="ic xs"><use href="#i-ver"/></svg>원문 확인</span>';
+    f('src').textContent='머신러닝 3주차 최적화.pdf · '+n.pg+'쪽';
+    scr.querySelectorAll('.nd').forEach(function(b){b.classList.toggle('sel',b.dataset.id===id)});
+    var nd=scr.querySelector('.nd[data-id="'+id+'"]');
+    scr.querySelector('[data-set="ok"]').classList.toggle('on',nd.classList.contains('ok'));
+    scr.querySelector('[data-set="no"]').classList.toggle('on',nd.classList.contains('no'));
+    scr.classList.add('open');
+  }
+  var src=document.getElementById('mapScr');
+  var copy=src.cloneNode(true);copy.removeAttribute('id');
+  document.getElementById('sheetPhone').appendChild(copy);
+  [src,copy].forEach(drawMap);
+  openSheet(copy,'lr');
+
+  document.addEventListener('click',function(ev){
+    var t=ev.target.closest('[data-id],[data-close],[data-set],[data-tog],.opt');if(!t)return;
+    var scr=t.closest('.scr');
+    if(t.classList.contains('opt')){t.parentNode.querySelectorAll('.opt').forEach(function(o){o.classList.toggle('sel',o===t)});return}
+    if(t.dataset.id){openSheet(scr,t.dataset.id);return}
+    if(t.hasAttribute('data-close')){scr.classList.remove('open');scr.querySelectorAll('.nd.sel').forEach(function(b){b.classList.remove('sel')});return}
+    if(t.dataset.tog){
+      if(t.dataset.tog!=='lr')return;
+      var hide=t.textContent==='−';
+      scr.querySelectorAll('[data-of="lr"]').forEach(function(x){x.style.display=hide?'none':''});
+      var unk=scr.querySelector('.nd[data-id="big"]').classList.contains('no');
+      t.textContent=hide?'+2':'−';t.classList.toggle('al',hide&&unk);return;
+    }
+    if(t.dataset.set){
+      var nd=scr.querySelector('.nd[data-id="'+scr.dataset.cur+'"]'),v=t.dataset.set,was=nd.classList.contains(v);
+      nd.classList.remove('ok','no');if(!was)nd.classList.add(v);
+      scr.querySelectorAll('[data-set]').forEach(function(b){b.classList.toggle('on',b===t&&!was)});
+      marks(scr);
+    }
+  });
+})();
+</script>
+</body>
+</html>

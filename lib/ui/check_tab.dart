@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../library.dart';
 import '../store.dart';
 import 'common.dart';
-import 'structure/structure_view.dart';
+import 'theme.dart';
 
 /// 점검 탭: 표시한 개념을 자료별로 묶고, 오늘 복습할 개념을 퀴즈로 확인한다.
 class CheckTab extends StatelessWidget {
@@ -80,8 +80,15 @@ class CheckTab extends StatelessWidget {
     final names = groups.keys.toList()
       ..sort((a, b) => a == _other ? 1 : (b == _other ? -1 : 0));
 
+    final theme = Theme.of(context);
+    final study = StudyColors.from(context);
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.sm,
+        AppSpace.screen,
+        AppSpace.section,
+      ),
       children: [
         const PageHeader(
           title: '학습 점검',
@@ -93,108 +100,147 @@ class CheckTab extends StatelessWidget {
             message: '아직 표시한 개념이 없습니다.\n지도에서 블록을 눌러 표시해 보세요.',
           )
         else ...[
-          Card(
-            elevation: 0,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '$total개 중 $known개 이해',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                  if (byQuiz > 0)
-                    Text(
-                      '퀴즈로 확인 $byQuiz · 스스로 표시 ${total - byQuiz}',
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: known / total,
-                      minHeight: 8,
-                      color: knownColor,
-                      backgroundColor: unknownColor.withValues(alpha: 0.35),
-                    ),
-                  ),
-                ],
-              ),
+          // 이 화면의 주인공: 오늘 복습.
+          Container(
+            padding: const EdgeInsets.all(AppSpace.xl),
+            decoration: BoxDecoration(
+              color: due.isEmpty ? scheme.primaryContainer : scheme.primary,
+              borderRadius: BorderRadius.circular(20),
             ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            elevation: 0,
-            color: scheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    due.isEmpty ? '오늘 복습할 개념이 없어요' : '오늘 복습할 개념 ${due.length}개',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: scheme.onPrimaryContainer,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      due.isEmpty ? Icons.event_available : Icons.today,
+                      color: due.isEmpty
+                          ? scheme.onPrimaryContainer
+                          : scheme.onPrimary,
                     ),
-                  ),
-                  Text(
-                    due.isEmpty
-                        ? (next == null
-                              ? ''
-                              : '다음 복습: ${next.month}월 ${next.day}일')
-                        : dueByDoc.entries
-                              .map((e) => '${e.key} ${e.value}')
-                              .join(' · '),
-                    style: TextStyle(color: scheme.onPrimaryContainer),
-                  ),
-                  if (due.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    FilledButton.icon(
-                      onPressed: () => onQuiz('복습 퀴즈', due),
-                      icon: const Icon(Icons.quiz_outlined),
-                      label: const Text('복습 퀴즈 시작'),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: Text(
+                        due.isEmpty
+                            ? '오늘 복습할 개념이 없어요'
+                            : '오늘 복습할 개념 ${due.length}개',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: due.isEmpty
+                              ? scheme.onPrimaryContainer
+                              : scheme.onPrimary,
+                        ),
+                      ),
                     ),
                   ],
-                ],
-              ),
-            ),
-          ),
-          for (final name in names) ...[
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                ),
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  due.isEmpty
+                      ? (next == null
+                            ? ''
+                            : '다음 복습: ${next.month}월 ${next.day}일')
+                      : dueByDoc.entries
+                            .map((e) => '${e.key} ${e.value}')
+                            .join(' · '),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: due.isEmpty
+                        ? scheme.onPrimaryContainer
+                        : scheme.onPrimary.withValues(alpha: 0.85),
                   ),
                 ),
-                Text(
-                  '모름 ${groups[name]!.where((c) => c.state == Understanding.unknown).length}'
-                  ' / 전체 ${groups[name]!.length}',
-                  style: TextStyle(color: scheme.onSurfaceVariant),
+                if (due.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.lg),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: scheme.onPrimary,
+                      foregroundColor: scheme.primary,
+                    ),
+                    onPressed: () => onQuiz('복습 퀴즈', due),
+                    icon: const Icon(Icons.quiz_outlined),
+                    label: const Text('복습 퀴즈 시작'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$total개 중 $known개 이해',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    Text(
+                      '${(known * 100 / total).round()}%',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: study.known,
+                      ),
+                    ),
+                  ],
+                ),
+                if (byQuiz > 0)
+                  Text(
+                    '퀴즈로 확인 $byQuiz · 스스로 표시 ${total - byQuiz}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                const SizedBox(height: AppSpace.sm),
+                LinearProgressIndicator(
+                  value: known / total,
+                  color: study.known,
+                  backgroundColor: study.unknownContainer,
                 ),
               ],
             ),
-            if (name != _other)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => onQuiz('$name 퀴즈', groups[name]!),
-                  icon: const Icon(Icons.quiz_outlined, size: 18),
-                  label: const Text('이 자료로 퀴즈'),
+          ),
+          for (final name in names) ...[
+            const SizedBox(height: AppSpace.xxl),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      Text(
+                        '모름 ${groups[name]!.where((c) => c.state == Understanding.unknown).length}'
+                        ' / 전체 ${groups[name]!.length}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            for (final c in groups[name]!) _row(context, c, t),
+                if (name != _other)
+                  FilledButton.tonalIcon(
+                    onPressed: () => onQuiz('$name 퀴즈', groups[name]!),
+                    icon: const Icon(Icons.quiz_outlined, size: 18),
+                    label: const Text('이 자료로 퀴즈'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sm),
+            GroupCard(
+              children: [for (final c in groups[name]!) _row(context, c, t)],
+            ),
           ],
         ],
       ],
@@ -202,40 +248,46 @@ class CheckTab extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, CheckEntry c, DateTime t) {
+    final theme = Theme.of(context);
+    final study = StudyColors.from(context);
     final isKnown = c.state == Understanding.known;
     final days = (c.dueAt.difference(t).inHours / 24).ceil();
-    final when = c.isDue(t) ? '오늘 복습' : '$days일 뒤 복습';
+    final due = c.isDue(t);
     final sub = [
-      when,
+      due ? '오늘 복습' : '$days일 뒤 복습',
       if (c.source == 'quiz') '퀴즈로 확인',
       if (c.page != null) '${c.page}쪽',
     ].join(' · ');
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: Icon(
-          isKnown ? Icons.check_circle : Icons.help,
-          color: isKnown ? knownColor : unknownColor,
+    return ListTile(
+      leading: Icon(
+        isKnown ? Icons.check_circle : Icons.help,
+        color: isKnown ? study.known : study.unknown,
+      ),
+      title: Text(c.label, style: theme.textTheme.titleSmall),
+      subtitle: Text(
+        sub,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: due
+              ? study.onUnknownContainer
+              : theme.colorScheme.onSurfaceVariant,
+          fontWeight: due ? FontWeight.w700 : null,
         ),
-        title: Text(c.label),
-        subtitle: Text(sub),
-        onTap: () => onAsk('${c.label}이(가) 이해가 안 돼'),
-        trailing: PopupMenuButton<String>(
-          tooltip: '표시 바꾸기',
-          onSelected: (v) => onChange(c.label, switch (v) {
-            'known' => Understanding.known,
-            'unknown' => Understanding.unknown,
-            _ => null,
-          }),
-          itemBuilder: (_) => [
-            if (!isKnown)
-              const PopupMenuItem(value: 'known', child: Text('알아요로 바꾸기')),
-            if (isKnown)
-              const PopupMenuItem(value: 'unknown', child: Text('모르겠어요로 바꾸기')),
-            const PopupMenuItem(value: 'clear', child: Text('표시 지우기')),
-          ],
-        ),
+      ),
+      onTap: () => onAsk('${c.label}이(가) 이해가 안 돼'),
+      trailing: PopupMenuButton<String>(
+        tooltip: '표시 바꾸기',
+        onSelected: (v) => onChange(c.label, switch (v) {
+          'known' => Understanding.known,
+          'unknown' => Understanding.unknown,
+          _ => null,
+        }),
+        itemBuilder: (_) => [
+          if (!isKnown)
+            const PopupMenuItem(value: 'known', child: Text('알아요로 바꾸기')),
+          if (isKnown)
+            const PopupMenuItem(value: 'unknown', child: Text('모르겠어요로 바꾸기')),
+          const PopupMenuItem(value: 'clear', child: Text('표시 지우기')),
+        ],
       ),
     );
   }

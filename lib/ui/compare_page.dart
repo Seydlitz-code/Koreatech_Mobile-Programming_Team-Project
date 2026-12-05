@@ -99,7 +99,6 @@ class _ComparePageState extends State<ComparePage> {
             const SectionTitle('일반 RAG의 답'),
             if (_error != null)
               Card(
-                elevation: 0,
                 color: scheme.errorContainer,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -127,7 +126,6 @@ class _ComparePageState extends State<ComparePage> {
               )
             else ...[
               Card(
-                elevation: 0,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(a.answer, style: const TextStyle(height: 1.6)),

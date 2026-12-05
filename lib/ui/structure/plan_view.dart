@@ -26,7 +26,6 @@ class PlanView extends StatelessWidget {
       children: [
         if (s.metrics.isNotEmpty)
           Card(
-            elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(

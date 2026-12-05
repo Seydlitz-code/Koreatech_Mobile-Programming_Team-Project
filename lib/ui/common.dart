@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'theme.dart';
+
 /// 진행 중인 색인 작업 표시용.
 class IndexJob {
   IndexJob(this.title);
@@ -8,54 +10,93 @@ class IndexJob {
   int total = 0;
 }
 
+/// 간격 규칙(4의 배수). 화면 좌우 여백은 [screen].
+abstract final class AppSpace {
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 20.0;
+  static const xxl = 24.0;
+  static const section = 32.0;
+  static const screen = 16.0;
+}
+
 /// 탭 맨 위의 큰 제목과 설명.
 class PageHeader extends StatelessWidget {
-  const PageHeader({super.key, required this.title, required this.subtitle});
+  const PageHeader({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+  });
 
   final String title;
   final String subtitle;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 24),
-      child: Column(
+      padding: const EdgeInsets.only(top: AppSpace.sm, bottom: AppSpace.lg),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.headlineMedium),
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            subtitle,
-            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
-          ),
+          ?trailing,
         ],
       ),
     );
   }
 }
 
-/// 소제목.
+/// 소제목. 오른쪽에 "전체 보기" 같은 버튼을 둘 수 있다.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key});
+  const SectionTitle(this.text, {super.key, this.trailing});
 
   final String text;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.titleMedium,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
       ),
     );
   }
 }
 
+/// 색인 진행 카드: 제목, 퍼센트, 쪽수, 막대.
 class IndexProgress extends StatelessWidget {
   const IndexProgress({super.key, required this.job});
 
@@ -63,24 +104,53 @@ class IndexProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final value = job.total == 0 ? null : job.done / job.total;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          job.total == 0
-              ? "'${job.title}' 준비 중…"
-              : "'${job.title}' 색인 중 (${job.done}/${job.total}쪽)",
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: 6),
-        LinearProgressIndicator(value: value),
-      ],
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: BoxDecoration(
+        color: cs.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  job.total == 0
+                      ? "'${job.title}' 준비 중…"
+                      : "'${job.title}' 색인 중 (${job.done}/${job.total}쪽)",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: cs.onPrimaryContainer,
+                  ),
+                ),
+              ),
+              if (value != null)
+                Text(
+                  '${(value * 100).round()}%',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: cs.onPrimaryContainer,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          LinearProgressIndicator(
+            value: value,
+            backgroundColor: cs.surfaceContainerLowest.withValues(alpha: 0.6),
+          ),
+        ],
+      ),
     );
   }
 }
 
+/// 빈 화면: 원형 아이콘 타일, 설명, 버튼.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -95,23 +165,471 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Card(
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
-        child: Column(
-          children: [
-            Icon(icon, size: 56, color: color),
-            const SizedBox(height: 16),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: color, height: 1.5),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: cs.primaryContainer,
+              shape: BoxShape.circle,
             ),
-            if (action != null) ...[const SizedBox(height: 20), action!],
+            child: Icon(icon, size: 30, color: cs.onPrimaryContainer),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          if (action != null) ...[const SizedBox(height: AppSpace.xl), action!],
+        ],
+      ),
+    );
+  }
+}
+
+/// 여러 줄을 한 면으로 묶고 사이에 구분선을 넣는다. 줄마다 카드를 두르지 않는다.
+class GroupCard extends StatelessWidget {
+  const GroupCard({super.key, required this.children, this.outlined = false});
+
+  final List<Widget> children;
+
+  /// 흰 면 + 1px 테두리(누르는 카드). 아니면 옅은 색 면.
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: outlined ? cs.surfaceContainerLowest : cs.surfaceContainerLow,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: outlined ? BorderSide(color: cs.outlineVariant) : BorderSide.none,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const Divider(indent: 14, endIndent: 14),
+            children[i],
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 40dp 아이콘 타일(자료·지도 종류).
+class IconTile extends StatelessWidget {
+  const IconTile(this.icon, {super.key, this.tone = PillTone.primary});
+
+  final IconData icon;
+  final PillTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = tone.colors(context);
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, size: 22, color: fg),
+    );
+  }
+}
+
+enum PillTone {
+  primary,
+  known,
+  unknown,
+  warn,
+  neutral;
+
+  (Color, Color) colors(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final study = StudyColors.from(context);
+    return switch (this) {
+      PillTone.primary => (cs.primaryContainer, cs.onPrimaryContainer),
+      PillTone.known => (study.knownContainer, study.onKnownContainer),
+      PillTone.unknown => (study.unknownContainer, study.onUnknownContainer),
+      PillTone.warn => (cs.tertiaryContainer, cs.onTertiaryContainer),
+      PillTone.neutral => (cs.surfaceContainerHigh, cs.onSurfaceVariant),
+    };
+  }
+}
+
+/// 작은 알약 표시(쪽수, 상태).
+class StatusPill extends StatelessWidget {
+  const StatusPill(
+    this.text, {
+    super.key,
+    this.tone = PillTone.neutral,
+    this.icon,
+  });
+
+  final String text;
+  final PillTone tone;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = tone.colors(context);
+    return Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: fg),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            text,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: fg),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 근거 블록: 인용문 + 원문 확인 알약 + "자료명 · 쪽".
+/// 지도 시트, 퀴즈 피드백, 비교 화면이 같은 모양으로 쓴다.
+class QuoteBlock extends StatelessWidget {
+  const QuoteBlock({
+    super.key,
+    required this.quote,
+    this.verified,
+    this.source,
+    this.verifiedText = '원문 확인됨',
+    this.unverifiedText = '근거 미확인',
+  });
+
+  final String quote;
+
+  /// true: 원문에서 찾음, false: 못 찾음, null: 알약 없음.
+  final bool? verified;
+
+  /// "자료명 · N쪽" 같은 출처.
+  final String? source;
+  final String verifiedText;
+  final String unverifiedText;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(left: BorderSide(color: cs.primary, width: 3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('“$quote”', style: theme.textTheme.bodyMedium),
+          if (verified != null || source != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (verified != null)
+                  StatusPill(
+                    verified! ? verifiedText : unverifiedText,
+                    tone: verified! ? PillTone.known : PillTone.warn,
+                    icon: verified! ? Icons.verified_outlined : Icons.help,
+                  ),
+                if (source != null)
+                  Text(
+                    source!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+enum StepStatus { done, running, waiting, failed }
+
+class TimelineStep {
+  const TimelineStep(this.title, this.state, {this.detail});
+  final String title;
+  final StepStatus state;
+  final String? detail;
+}
+
+/// 선으로 이어진 단계 목록(완료·진행·대기·실패).
+class StepTimeline extends StatelessWidget {
+  const StepTimeline({super.key, required this.steps});
+
+  final List<TimelineStep> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final study = StudyColors.from(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < steps.length; i++)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 28,
+                  child: Column(
+                    children: [
+                      _mark(steps[i].state, cs, study),
+                      if (i < steps.length - 1)
+                        Expanded(
+                          child: Container(
+                            width: 2,
+                            margin: const EdgeInsets.symmetric(vertical: 2),
+                            color: steps[i].state == StepStatus.done
+                                ? study.known
+                                : cs.outlineVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 3),
+                        Text(
+                          steps[i].title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: switch (steps[i].state) {
+                              StepStatus.waiting => cs.onSurfaceVariant,
+                              StepStatus.running => cs.primary,
+                              StepStatus.failed => cs.error,
+                              StepStatus.done => cs.onSurface,
+                            },
+                          ),
+                        ),
+                        if (steps[i].detail != null)
+                          Text(
+                            steps[i].detail!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _mark(StepStatus s, ColorScheme cs, StudyColors study) {
+    Widget circle(Color bg, Widget child) => Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: child,
+    );
+    return switch (s) {
+      StepStatus.done => circle(
+        study.known,
+        Icon(Icons.check, size: 16, color: cs.surface),
+      ),
+      StepStatus.running => circle(
+        cs.primaryContainer,
+        SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2.5, color: cs.primary),
         ),
+      ),
+      StepStatus.failed => circle(
+        cs.error,
+        Icon(Icons.priority_high, size: 16, color: cs.onError),
+      ),
+      StepStatus.waiting => Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: cs.outlineVariant, width: 2),
+        ),
+      ),
+    };
+  }
+}
+
+/// N칸 분할 진행 막대.
+class SegmentProgress extends StatelessWidget {
+  const SegmentProgress({
+    super.key,
+    required this.total,
+    required this.done,
+    this.active = true,
+  });
+
+  final int total;
+  final int done;
+
+  /// done 다음 칸을 진행 중으로 칠한다.
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        for (var i = 0; i < total; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Expanded(
+            child: Container(
+              height: 6,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(99),
+                color: i < done
+                    ? cs.primary
+                    : (active && i == done
+                          ? cs.primary.withValues(alpha: 0.4)
+                          : cs.surfaceContainerHighest),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 오류 카드 + [다시 시도].
+class ErrorCard extends StatelessWidget {
+  const ErrorCard({super.key, required this.message, this.onRetry});
+
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: BoxDecoration(
+        color: cs.errorContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.error_outline, color: cs.onErrorContainer),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: cs.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: AppSpace.md),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('다시 시도'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 상태 띠(사용 중 제공자, 검증 결과, 퀴즈 정답 여부).
+class StatusBand extends StatelessWidget {
+  const StatusBand({
+    super.key,
+    required this.icon,
+    required this.text,
+    this.tone = PillTone.primary,
+    this.error = false,
+    this.textKey,
+  });
+
+  final IconData icon;
+  final String text;
+  final PillTone tone;
+  final bool error;
+  final Key? textKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final (bg, fg) = error
+        ? (cs.errorContainer, cs.onErrorContainer)
+        : tone.colors(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: fg),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(
+              text,
+              key: textKey,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: fg,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

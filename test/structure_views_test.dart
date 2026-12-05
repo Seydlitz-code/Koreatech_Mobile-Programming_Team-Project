@@ -259,7 +259,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('toggle-k2')));
       await tester.pump();
       expect(find.text('g2'), findsOneWidget);
-      expect(find.text('−'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('toggle-k2')),
+          matching: find.byIcon(Icons.remove),
+        ),
+        findsOneWidget,
+      );
       expect(find.byTooltip('맞춤'), findsOneWidget);
       expect(find.byTooltip('전체 화면'), findsOneWidget);
     });

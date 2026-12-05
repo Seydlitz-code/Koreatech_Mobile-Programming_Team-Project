@@ -4,15 +4,14 @@ import '../../ai/structure.dart';
 import '../../db.dart';
 import '../../library.dart';
 import '../../store.dart';
+import '../common.dart';
+import '../theme.dart';
 import 'concept_map_view.dart';
 import 'flow_view.dart';
 import 'node_sheet.dart';
 import 'plan_view.dart';
 import 'roadmap_view.dart';
 import 'tree_view.dart';
-
-const knownColor = Color(0xFF12A46B);
-const unknownColor = Color(0xFFE5484D);
 
 /// 노드를 그리는 하위 화면이 공통으로 쓰는 것.
 class NodeContext {
@@ -87,84 +86,123 @@ class _StructureViewState extends State<StructureView> {
     if (mounted) setState(() {}); // 자기 점검 색 갱신
   }
 
+  void _showAdvice(String advice) => showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      icon: const Icon(Icons.lightbulb_outline),
+      title: const Text('학습 조언'),
+      content: Text(advice),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('닫기')),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = widget.structure;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final ctx = NodeContext(
       structure: s,
       store: widget.store,
       onTap: _showNode,
     );
+    final isMap = s.kind == StructureKind.conceptMap;
     final self = s.kind == StructureKind.tree || s.kind == StructureKind.flow;
+    final check = s.quoteCheck;
     final header = [
-      Text(
-        s.title,
-        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-      ),
+      Text(s.title, style: theme.textTheme.titleLarge),
       if (s.summary.isNotEmpty) ...[
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpace.xs),
         Text(
           s.summary,
-          maxLines: s.kind == StructureKind.conceptMap ? 3 : null,
-          overflow: s.kind == StructureKind.conceptMap
-              ? TextOverflow.ellipsis
-              : null,
-          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+          maxLines: isMap ? 2 : null,
+          overflow: isMap ? TextOverflow.ellipsis : null,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: cs.onSurfaceVariant,
+          ),
         ),
       ],
-      if (s.quoteCheck.total > 0) ...[
-        const SizedBox(height: 8),
-        _QuoteCheck(s.quoteCheck.verified, s.quoteCheck.total),
+      if (check.total > 0 || (isMap && s.advice != null)) ...[
+        const SizedBox(height: AppSpace.sm),
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (check.total > 0)
+              Tooltip(
+                message: check.verified == check.total
+                    ? '모든 블록의 인용을 원문에서 찾았어요'
+                    : '나머지는 블록 설명에 “근거 미확인”으로 표시돼요',
+                child: StatusPill(
+                  '원문 근거 확인 ${check.verified} / ${check.total}',
+                  tone: check.verified == check.total
+                      ? PillTone.known
+                      : PillTone.warn,
+                  icon: check.verified == check.total
+                      ? Icons.verified_outlined
+                      : Icons.report_outlined,
+                ),
+              ),
+            if (isMap && s.advice != null)
+              ActionChip(
+                avatar: Icon(
+                  Icons.lightbulb_outline,
+                  size: 16,
+                  color: cs.onTertiaryContainer,
+                ),
+                backgroundColor: cs.tertiaryContainer,
+                labelStyle: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.onTertiaryContainer,
+                ),
+                visualDensity: VisualDensity.compact,
+                label: const Text('학습 조언'),
+                onPressed: () => _showAdvice(s.advice!),
+              ),
+          ],
+        ),
       ],
     ];
-    if (s.kind == StructureKind.conceptMap) {
+    if (isMap) {
       // 지도는 남은 높이를 모두 쓰고 그 안에서 옮기고 확대한다.
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.screen,
+          AppSpace.sm,
+          AppSpace.screen,
+          AppSpace.md,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ...header,
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.md),
             Expanded(child: ConceptMapView(ctx: ctx)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Expanded(child: _Legend()),
-                if (s.advice != null)
-                  TextButton.icon(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (c) => AlertDialog(
-                        title: const Text('학습 조언'),
-                        content: Text(s.advice!),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(c),
-                            child: const Text('닫기'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    icon: const Icon(Icons.lightbulb_outline, size: 18),
-                    label: const Text('학습 조언'),
-                  ),
-              ],
-            ),
+            const SizedBox(height: AppSpace.sm),
+            const _Legend(),
+            const SizedBox(height: 2),
             Text(
-              '블록을 누르면 근거를, + 를 누르면 하위 개념을 볼 수 있어요. 두 손가락으로 확대해요.',
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+              '블록을 누르면 근거를, + 를 누르면 하위 개념을 볼 수 있어요.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
             ),
           ],
         ),
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.sm,
+        AppSpace.screen,
+        AppSpace.section,
+      ),
       children: [
         ...header,
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpace.lg),
         switch (s.kind) {
           StructureKind.conceptMap => const SizedBox.shrink(), // 위에서 따로 그린다
           StructureKind.tree => TreeView(ctx: ctx),
@@ -172,71 +210,37 @@ class _StructureViewState extends State<StructureView> {
           StructureKind.roadmap => RoadmapView(ctx: ctx),
           StructureKind.plan => PlanView(ctx: ctx),
         },
-        if (self) ...[const SizedBox(height: 12), const _Legend()],
+        if (self) ...[const SizedBox(height: AppSpace.md), const _Legend()],
         if (s.advice != null) ...[
-          const SizedBox(height: 16),
-          Card(
-            elevation: 0,
-            color: scheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.lightbulb_outline,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      s.advice!,
-                      style: TextStyle(
-                        color: scheme.onPrimaryContainer,
-                        height: 1.5,
-                      ),
+          const SizedBox(height: AppSpace.lg),
+          Container(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            decoration: BoxDecoration(
+              color: cs.tertiaryContainer,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lightbulb_outline, color: cs.onTertiaryContainer),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Text(
+                    s.advice!,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: cs.onTertiaryContainer,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.md),
         Text(
           '블록을 누르면 설명과 원문 근거를 볼 수 있어요.',
-          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
-        ),
-      ],
-    );
-  }
-}
-
-/// 원문 근거 검증 결과 한 줄. 일반 RAG와 달리 환각을 숫자로 보여 준다.
-class _QuoteCheck extends StatelessWidget {
-  const _QuoteCheck(this.verified, this.total);
-
-  final int verified;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final all = verified == total;
-    final color = all ? knownColor : scheme.error;
-    return Row(
-      children: [
-        Icon(
-          all ? Icons.verified_outlined : Icons.report_outlined,
-          size: 18,
-          color: color,
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            '원문 근거 확인 $verified / $total'
-            '${all ? '' : ' · 나머지는 블록 설명에 “근거 미확인”으로 표시'}',
-            style: TextStyle(color: color, fontSize: 13),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: cs.onSurfaceVariant,
           ),
         ),
       ],
@@ -244,35 +248,58 @@ class _QuoteCheck extends StatelessWidget {
   }
 }
 
+/// 이해도 범례 한 줄.
 class _Legend extends StatelessWidget {
   const _Legend();
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    Widget item(Color c, String t, {bool outline = false}) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: c,
-            borderRadius: BorderRadius.circular(3),
-            border: outline ? Border.all(color: scheme.outline) : null,
-          ),
-        ),
-        const SizedBox(width: 5),
-        Text(t, style: const TextStyle(fontSize: 13)),
-      ],
-    );
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final study = StudyColors.from(context);
+    Widget item(Color bg, Color border, IconData? icon, Color fg, String t) =>
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: border),
+              ),
+              child: icon == null ? null : Icon(icon, size: 11, color: fg),
+            ),
+            const SizedBox(width: 6),
+            Text(t, style: theme.textTheme.bodySmall),
+          ],
+        );
     return Wrap(
       spacing: 14,
       runSpacing: 6,
       children: [
-        item(knownColor, '알아요'),
-        item(unknownColor, '모르겠어요'),
-        item(scheme.surface, '아직 안 봄', outline: true),
+        item(
+          study.knownContainer,
+          study.known,
+          Icons.check,
+          study.known,
+          '알아요',
+        ),
+        item(
+          study.unknownContainer,
+          study.unknown,
+          Icons.priority_high,
+          study.unknown,
+          '모르겠어요',
+        ),
+        item(
+          cs.surfaceContainerLowest,
+          cs.outlineVariant,
+          null,
+          cs.onSurface,
+          '아직 안 봄',
+        ),
       ],
     );
   }
@@ -295,42 +322,77 @@ class NodeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final study = StudyColors.from(context);
     final u = ctx.understanding(node);
-    final (Color bg, Color fg) = switch (u) {
-      Understanding.known => (knownColor, Colors.white),
-      Understanding.unknown => (unknownColor, Colors.white),
-      null when emphasis => (scheme.primary, scheme.onPrimary),
-      null => (scheme.surfaceContainerLowest, scheme.onSurface),
+    final (Color bg, Color fg, Color border) = switch (u) {
+      Understanding.known => (
+        study.knownContainer,
+        study.onKnownContainer,
+        study.known,
+      ),
+      Understanding.unknown => (
+        study.unknownContainer,
+        study.onUnknownContainer,
+        study.unknown,
+      ),
+      null when emphasis => (cs.primary, cs.onPrimary, cs.primary),
+      null => (cs.surfaceContainerLowest, cs.onSurface, cs.outlineVariant),
+    };
+    final mark = switch (u) {
+      Understanding.known => Icons.check_circle,
+      Understanding.unknown => Icons.help,
+      null => null,
     };
     return SizedBox(
       width: width,
       child: Material(
         color: bg,
+        elevation: 1,
+        shadowColor: cs.shadow.withValues(alpha: 0.25),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: u == null && !emphasis
-              ? BorderSide(color: scheme.outlineVariant)
-              : (emphasis
-                    ? BorderSide(color: scheme.primary, width: 2)
-                    : BorderSide.none),
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: border,
+            width: u != null || emphasis ? 1.5 : 1,
+          ),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           onTap: () => ctx.onTap(node),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Text(
-              node.label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: fg,
-                fontSize: 13,
-                fontWeight: emphasis ? FontWeight.bold : FontWeight.w500,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(
+                    node.label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontSize: 13,
+                      height: 1.25,
+                      fontWeight: emphasis ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (mark != null)
+                Positioned(
+                  top: 3,
+                  right: 3,
+                  child: Icon(mark, size: 13, color: border),
+                ),
+            ],
           ),
         ),
       ),

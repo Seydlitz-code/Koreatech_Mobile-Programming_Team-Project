@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../ai/structure.dart';
+import '../theme.dart';
 import 'structure_view.dart';
 
 /// 이수 로드맵. 학기 순 타임라인에 과목과 이수 상태를 붙인다.
@@ -83,11 +84,12 @@ class CourseTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final study = StudyColors.from(context);
     final status = ctx.statusOf(node);
     final goal = status == NodeStatus.goal;
     final (Color bg, Color fg) = switch (status) {
-      NodeStatus.done => (knownColor.withValues(alpha: 0.15), knownColor),
-      NodeStatus.todo => (unknownColor.withValues(alpha: 0.15), unknownColor),
+      NodeStatus.done => (study.knownContainer, study.onKnownContainer),
+      NodeStatus.todo => (study.unknownContainer, study.onUnknownContainer),
       NodeStatus.goal => (scheme.primary, scheme.onPrimary),
       NodeStatus.recommended || NodeStatus.none => (
         scheme.surfaceContainerHighest,
@@ -96,9 +98,8 @@ class CourseTile extends StatelessWidget {
     };
     final label = status == NodeStatus.none ? null : status.label;
     return Card(
-      elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
-      color: goal ? scheme.primaryContainer : null,
+      color: goal ? scheme.primaryContainer : scheme.surfaceContainerLowest,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
@@ -130,7 +131,7 @@ class CourseTile extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: bg,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         label,

@@ -5,7 +5,8 @@ import '../ai/pipeline.dart';
 import '../ai/quiz.dart';
 import '../library.dart';
 import '../store.dart';
-import 'structure/structure_view.dart';
+import 'common.dart';
+import 'theme.dart';
 
 typedef QuizLoader =
     Future<List<QuizQuestion>> Function(
@@ -138,23 +139,49 @@ class _QuizPageState extends State<QuizPage> {
   @override
   Widget build(BuildContext context) {
     final qs = _questions;
-    final String title;
-    if (qs == null) {
-      title = '퀴즈 만드는 중';
-    } else if (_done) {
-      title = '퀴즈 결과';
-    } else {
-      title = '${widget.title} ${_i + 1} / ${qs.length}';
-    }
+    final theme = Theme.of(context);
+    final asking = qs != null && !_done;
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
-        bottom: qs == null || _done
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(4),
-                child: LinearProgressIndicator(value: (_i + 1) / qs.length),
+        title: Text(
+          qs == null
+              ? '퀴즈 만드는 중'
+              : _done
+              ? '퀴즈 결과'
+              : widget.title,
+        ),
+        actions: [
+          if (asking)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpace.lg),
+              child: Center(
+                child: Text(
+                  '${_i + 1} / ${qs.length}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
               ),
+            ),
+        ],
+        bottom: asking
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(14),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.screen,
+                    0,
+                    AppSpace.screen,
+                    AppSpace.sm,
+                  ),
+                  child: SegmentProgress(
+                    total: qs.length,
+                    done: _i + (_checked ? 1 : 0),
+                    active: !_checked,
+                  ),
+                ),
+              )
+            : null,
       ),
       body: SafeArea(
         child: qs == null
@@ -167,120 +194,75 @@ class _QuizPageState extends State<QuizPage> {
   }
 
   Widget _preparing(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.lg,
+        AppSpace.screen,
+        AppSpace.section,
+      ),
       children: [
-        for (final s in QuizStage.values)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_error != null && s == _stage)
-                  Icon(Icons.error, color: scheme.error)
-                else if (_stage != null && s.index < _stage!.index)
-                  const Icon(Icons.check_circle, color: knownColor)
-                else if (s == _stage)
-                  const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: Padding(
-                      padding: EdgeInsets.all(2),
-                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  )
-                else
-                  Icon(
-                    Icons.radio_button_unchecked,
-                    color: scheme.outlineVariant,
-                  ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${s.index + 1}. ${s.label}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      if ((_stages[s] ?? '').isNotEmpty)
-                        Text(
-                          _stages[s]!,
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+        Text('문제를 준비하고 있어요', style: theme.textTheme.titleLarge),
+        const SizedBox(height: AppSpace.xs),
+        Text(
+          '원문에서 근거를 찾은 문제만 냅니다.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-        if (_error != null)
-          Card(
-            elevation: 0,
-            color: scheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _error!,
-                    style: TextStyle(color: scheme.onErrorContainer),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: _prepare,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('다시 시도'),
-                  ),
-                ],
+        ),
+        const SizedBox(height: AppSpace.xxl),
+        StepTimeline(
+          steps: [
+            for (final s in QuizStage.values)
+              TimelineStep(
+                s.label,
+                _error != null && s == _stage
+                    ? StepStatus.failed
+                    : _stage != null && s.index < _stage!.index
+                    ? StepStatus.done
+                    : s == _stage
+                    ? StepStatus.running
+                    : StepStatus.waiting,
+                detail: (_stages[s] ?? '').isEmpty ? null : _stages[s],
               ),
-            ),
-          ),
+          ],
+        ),
+        if (_error != null) ErrorCard(message: _error!, onRetry: _prepare),
       ],
     );
   }
 
   Widget _question(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final q = _q;
     final correct = _checked ? _results.last.$2 : null;
     return Column(
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.screen,
+              AppSpace.md,
+              AppSpace.screen,
+              AppSpace.xl,
+            ),
             children: [
-              Row(
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
                 children: [
-                  Chip(label: Text(q.concept)),
-                  const SizedBox(width: 8),
-                  Text(
-                    q.type.label,
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
+                  StatusPill(q.concept, tone: PillTone.primary),
+                  StatusPill(q.type.label),
                 ],
               ),
-              const SizedBox(height: 8),
-              Card(
-                elevation: 0,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    q.question,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
+              Text(q.question, style: theme.textTheme.titleLarge),
+              const SizedBox(height: AppSpace.xl),
               ..._answerInput(context, q),
               if (_checked) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpace.xl),
                 _Feedback(
                   question: q,
                   correct: correct!,
@@ -291,23 +273,42 @@ class _QuizPageState extends State<QuizPage> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-          child: Row(
-            children: [
-              TextButton(onPressed: _report, child: const Text('이 문제 이상해요')),
-              const Spacer(),
-              if (!_checked)
-                FilledButton(
-                  onPressed: _response == null ? null : _check,
-                  child: const Text('정답 확인'),
-                )
-              else
-                FilledButton(
-                  onPressed: _next,
-                  child: Text(_i + 1 >= _questions!.length ? '결과 보기' : '다음 문제'),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            border: Border(top: BorderSide(color: cs.outlineVariant)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.screen,
+              AppSpace.md,
+              AppSpace.screen,
+              AppSpace.md,
+            ),
+            child: Row(
+              children: [
+                TextButton.icon(
+                  onPressed: _report,
+                  icon: const Icon(Icons.flag_outlined, size: 18),
+                  label: const Text('이 문제 이상해요'),
                 ),
-            ],
+                const Spacer(),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 132),
+                  child: !_checked
+                      ? FilledButton(
+                          onPressed: _response == null ? null : _check,
+                          child: const Text('정답 확인'),
+                        )
+                      : FilledButton(
+                          onPressed: _next,
+                          child: Text(
+                            _i + 1 >= _questions!.length ? '결과 보기' : '다음 문제',
+                          ),
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -315,37 +316,81 @@ class _QuizPageState extends State<QuizPage> {
   }
 
   List<Widget> _answerInput(BuildContext context, QuizQuestion q) {
-    final scheme = Theme.of(context).colorScheme;
-    Color? tone(Object value) {
-      if (!_checked) return _response == value ? scheme.primary : null;
-      if (value == (q.type == QuizType.mcq ? q.answerIndex : q.answerBool)) {
-        return knownColor;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final study = StudyColors.from(context);
+    final answer = q.type == QuizType.mcq ? q.answerIndex : q.answerBool;
+
+    // (바탕, 테두리, 글자, 상태 아이콘)
+    (Color, Color, Color, IconData?) look(Object value) {
+      if (!_checked) {
+        return _response == value
+            ? (cs.primaryContainer, cs.primary, cs.onPrimaryContainer, null)
+            : (
+                cs.surfaceContainerLowest,
+                cs.outlineVariant,
+                cs.onSurface,
+                null,
+              );
       }
-      return _response == value ? unknownColor : null;
+      if (value == answer) {
+        return (
+          study.knownContainer,
+          study.known,
+          study.onKnownContainer,
+          Icons.check_circle,
+        );
+      }
+      if (_response == value) {
+        return (
+          study.unknownContainer,
+          study.unknown,
+          study.onUnknownContainer,
+          Icons.cancel,
+        );
+      }
+      return (
+        cs.surfaceContainerLowest,
+        cs.outlineVariant,
+        cs.onSurfaceVariant,
+        null,
+      );
     }
 
-    Widget option(Object value, Widget child, {double? height}) {
-      final c = tone(value);
+    Widget option(
+      Object value,
+      Widget Function(Color fg) child, {
+      double height = 56,
+      Alignment align = Alignment.centerLeft,
+    }) {
+      final (bg, border, fg, icon) = look(value);
+      final strong = border != cs.outlineVariant;
       return Material(
-        color: c == null
-            ? scheme.surfaceContainerLowest
-            : c.withValues(alpha: 0.12),
+        color: bg,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: c ?? scheme.outlineVariant,
-            width: c == null ? 1 : 2,
-          ),
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: border, width: strong ? 2 : 1),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           onTap: _checked ? null : () => setState(() => _response = value),
-          child: SizedBox(
-            height: height,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Center(widthFactor: 1, child: child),
-            ),
+          child: Stack(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: height,
+                  minWidth: double.infinity,
+                ),
+                child: Align(alignment: align, child: child(fg)),
+              ),
+              if (icon != null)
+                Positioned(
+                  right: 12,
+                  top: 0,
+                  bottom: 0,
+                  child: Icon(icon, color: border, size: 22),
+                ),
+            ],
           ),
         ),
       );
@@ -355,12 +400,35 @@ class _QuizPageState extends State<QuizPage> {
       QuizType.mcq => [
         for (var i = 0; i < q.choices.length; i++)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: AppSpace.sm),
             child: option(
               i,
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text('${'①②③④'[i]} ${q.choices[i]}'),
+              (fg) => Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 44, 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: fg.withValues(alpha: 0.5)),
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: theme.textTheme.labelMedium?.copyWith(color: fg),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: Text(
+                        q.choices[i],
+                        style: theme.textTheme.bodyLarge?.copyWith(color: fg),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -372,17 +440,32 @@ class _QuizPageState extends State<QuizPage> {
               Expanded(
                 child: option(
                   v,
-                  Text(
-                    t,
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  (fg) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        t,
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: fg,
+                          fontSize: 34,
+                        ),
+                      ),
+                      if (_checked && (v == answer || v == _response))
+                        Text(
+                          v == answer
+                              ? (v == _response ? '내 답 · 정답' : '정답')
+                              : '내 답',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: fg,
+                          ),
+                        ),
+                    ],
                   ),
-                  height: 80,
+                  height: 84,
+                  align: Alignment.center,
                 ),
               ),
-              if (v) const SizedBox(width: 12),
+              if (v) const SizedBox(width: AppSpace.md),
             ],
           ],
         ),
@@ -392,9 +475,10 @@ class _QuizPageState extends State<QuizPage> {
           key: const Key('clozeField'),
           controller: _cloze,
           enabled: !_checked,
+          style: theme.textTheme.bodyLarge,
           decoration: const InputDecoration(
             labelText: '빈칸에 들어갈 말',
-            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.edit_outlined),
           ),
           onChanged: (v) =>
               setState(() => _response = v.trim().isEmpty ? null : v),
@@ -404,7 +488,9 @@ class _QuizPageState extends State<QuizPage> {
   }
 
   Widget _result(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final study = StudyColors.from(context);
     final right = _results.where((r) => r.$2).length;
     // 개념별: 맞힘·틀림 표시와 마지막 변화.
     final byConcept = <String, (List<bool>, ReviewChange)>{};
@@ -427,51 +513,88 @@ class _QuizPageState extends State<QuizPage> {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.lg,
+        AppSpace.screen,
+        AppSpace.section,
+      ),
       children: [
-        Text(
-          _results.isEmpty ? '푼 문제가 없습니다' : '${_results.length}문제 중 $right개 정답',
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 16),
-        if (byConcept.isNotEmpty)
-          Text(
-            '이해도가 이렇게 바뀌었어요',
-            style: TextStyle(color: scheme.onSurfaceVariant),
+        Container(
+          padding: const EdgeInsets.all(AppSpace.xl),
+          decoration: BoxDecoration(
+            color: cs.primaryContainer,
+            borderRadius: BorderRadius.circular(20),
           ),
-        const SizedBox(height: 6),
-        for (final MapEntry(key: label, value: (marks, change))
-            in byConcept.entries)
-          Card(
-            elevation: 0,
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              title: Text(label),
-              subtitle: Text(marks.map((m) => m ? '✓' : '✗').join()),
-              trailing: Text(
-                changeText(change, marks.last),
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: marks.last ? knownColor : unknownColor,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _results.isEmpty
+                    ? '푼 문제가 없습니다'
+                    : '${_results.length}문제 중 $right개 정답',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  color: cs.onPrimaryContainer,
                 ),
               ),
-            ),
+              if (_results.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.md),
+                SegmentProgress(
+                  total: _results.length,
+                  done: right,
+                  active: false,
+                ),
+              ],
+            ],
           ),
-        const SizedBox(height: 16),
+        ),
+        if (byConcept.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.xxl),
+          const SectionTitle('이해도가 이렇게 바뀌었어요'),
+          GroupCard(
+            children: [
+              for (final MapEntry(key: label, value: (marks, change))
+                  in byConcept.entries)
+                ListTile(
+                  title: Text(label, style: theme.textTheme.titleSmall),
+                  subtitle: Row(
+                    children: [
+                      for (final m in marks)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 2, top: 4),
+                          child: Icon(
+                            m ? Icons.check_circle : Icons.cancel,
+                            size: 16,
+                            color: m ? study.known : study.unknown,
+                          ),
+                        ),
+                    ],
+                  ),
+                  trailing: StatusPill(
+                    changeText(change, marks.last),
+                    tone: marks.last ? PillTone.known : PillTone.unknown,
+                  ),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: AppSpace.xxl),
         if (wrong.isNotEmpty) ...[
-          FilledButton(
+          FilledButton.icon(
             onPressed: () {
               Navigator.pop(context);
               widget.onAsk('${wrong.first.concept}이(가) 이해가 안 돼');
             },
-            child: const Text('틀린 개념 지도로 보기'),
+            icon: const Icon(Icons.hub_outlined),
+            label: const Text('틀린 개념 지도로 보기'),
           ),
-          const SizedBox(height: 8),
-          OutlinedButton(
+          const SizedBox(height: AppSpace.sm),
+          OutlinedButton.icon(
             onPressed: () => _start([...wrong]),
-            child: const Text('틀린 문제 다시 풀기'),
+            icon: const Icon(Icons.replay),
+            label: const Text('틀린 문제 다시 풀기'),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
         ],
         OutlinedButton(
           onPressed: () => Navigator.pop(context),
@@ -482,7 +605,7 @@ class _QuizPageState extends State<QuizPage> {
   }
 }
 
-/// 정답 확인 뒤의 근거 패널.
+/// 정답 확인 뒤: 결과 띠 + 해설 + 근거 블록.
 class _Feedback extends StatelessWidget {
   const _Feedback({
     required this.question,
@@ -498,87 +621,46 @@ class _Feedback extends StatelessWidget {
 
   String get _answerText => switch (question.type) {
     QuizType.mcq =>
-      '${'①②③④'[question.answerIndex]} ${question.choices[question.answerIndex]}',
+      '${question.answerIndex + 1}번 ${question.choices[question.answerIndex]}',
     QuizType.ox => question.answerBool ? 'O' : 'X',
     QuizType.cloze => question.answer,
   };
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final q = question;
-    return Card(
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              correct ? '✓ 정답이에요' : '✗ 정답은 $_answerText',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: correct ? knownColor : unknownColor,
-              ),
-            ),
-            if (q.explanation.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(q.explanation, style: const TextStyle(height: 1.5)),
-            ],
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHigh,
-                border: Border(
-                  left: BorderSide(color: scheme.primary, width: 3),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('“${q.quote}”', style: const TextStyle(height: 1.5)),
-                  const SizedBox(height: 6),
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.verified_outlined,
-                        size: 16,
-                        color: knownColor,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        '원문에서 이 구절을 확인했습니다',
-                        style: TextStyle(color: knownColor, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                  if (doc != null)
-                    Text(
-                      '근거: ${doc!.title} ${q.page}쪽',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 13,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (doc != null) ...[
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () => onOpenSource(doc!, q.page, q.quote),
-                  icon: const Icon(Icons.menu_book_outlined),
-                  label: const Text('원문 보기'),
-                ),
-              ),
-            ],
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StatusBand(
+          icon: correct ? Icons.check_circle : Icons.cancel,
+          text: correct ? '정답이에요' : '정답은 $_answerText',
+          tone: correct ? PillTone.known : PillTone.unknown,
         ),
-      ),
+        if (q.explanation.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.md),
+          Text(q.explanation, style: theme.textTheme.bodyMedium),
+        ],
+        const SizedBox(height: AppSpace.md),
+        QuoteBlock(
+          quote: q.quote,
+          verified: true,
+          verifiedText: '원문에서 이 구절을 확인했습니다',
+          source: doc == null ? null : '근거: ${doc!.title} ${q.page}쪽',
+        ),
+        if (doc != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => onOpenSource(doc!, q.page, q.quote),
+              icon: const Icon(Icons.menu_book_outlined),
+              label: const Text('원문 보기'),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

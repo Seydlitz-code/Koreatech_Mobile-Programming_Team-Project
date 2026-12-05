@@ -20,8 +20,8 @@ class HighlightedText extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final highlight = TextStyle(
       fontWeight: FontWeight.w700,
-      color: scheme.onTertiaryContainer,
-      backgroundColor: scheme.tertiaryContainer,
+      color: scheme.onSurface,
+      backgroundColor: scheme.tertiary.withValues(alpha: 0.26),
     );
 
     final spans = <TextSpan>[];

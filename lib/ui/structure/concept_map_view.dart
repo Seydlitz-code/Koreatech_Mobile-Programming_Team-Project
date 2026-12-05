@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../ai/structure.dart';
 import '../../store.dart';
+import '../theme.dart';
 import 'structure_view.dart';
 
 /// 개념 지도. 상위 개념은 위, 중앙 개념과 동위 개념은 가운데 줄,
@@ -131,11 +132,18 @@ class _ConceptMapViewState extends State<ConceptMapView> {
           });
         }
         return ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           child: ColoredBox(
             color: scheme.surfaceContainerLow,
             child: Stack(
               children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _DotGrid(
+                      scheme.outlineVariant.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ),
                 Positioned.fill(
                   child: InteractiveViewer(
                     transformationController: _tc,
@@ -206,8 +214,11 @@ class _ConceptMapViewState extends State<ConceptMapView> {
                 Positioned(
                   right: 8,
                   bottom: 8,
-                  child: Card(
-                    elevation: 1,
+                  child: Material(
+                    elevation: 3,
+                    color: scheme.surfaceContainerLowest,
+                    shadowColor: scheme.shadow.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(14),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -263,8 +274,9 @@ class _ToggleBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final collapsed = hidden != null;
-    final bg = alert ? unknownColor : scheme.secondaryContainer;
-    final fg = alert ? Colors.white : scheme.onSecondaryContainer;
+    final study = StudyColors.from(context);
+    final bg = alert ? study.unknown : scheme.primary;
+    final fg = alert ? scheme.surface : scheme.onPrimary;
     return Semantics(
       button: true,
       label: collapsed ? '하위 개념 $hidden개 펼치기' : '하위 개념 접기',
@@ -282,14 +294,14 @@ class _ToggleBadge extends StatelessWidget {
               borderRadius: BorderRadius.circular(11),
               border: Border.all(color: scheme.surface, width: 1.5),
             ),
-            child: Text(
-              collapsed ? '+$hidden' : '−',
-              style: TextStyle(
-                color: fg,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            child: collapsed
+                ? Text(
+                    '+$hidden',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelMedium?.copyWith(color: fg),
+                  )
+                : Icon(Icons.remove, size: 14, color: fg),
           ),
         ),
       ),
@@ -536,6 +548,26 @@ class ConceptLayout {
   static int _count(Map<String, List<String>> children, String id) => [
     for (final c in children[id] ?? const <String>[]) 1 + _count(children, c),
   ].fold(0, (a, b) => a + b);
+}
+
+/// 캔버스 바탕의 16dp 점 격자.
+class _DotGrid extends CustomPainter {
+  _DotGrid(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = color;
+    for (var y = 8.0; y < size.height; y += 16) {
+      for (var x = 8.0; x < size.width; x += 16) {
+        canvas.drawCircle(Offset(x, y), 1, p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotGrid old) => old.color != color;
 }
 
 class _EdgePainter extends CustomPainter {

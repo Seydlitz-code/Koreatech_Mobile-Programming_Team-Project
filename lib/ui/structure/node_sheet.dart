@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../ai/structure.dart';
 import '../../library.dart';
 import '../../store.dart';
-import 'structure_view.dart';
+import '../common.dart';
+import '../theme.dart';
 
 /// 노드 상세: 쉬운 설명, 원문 근거, 자기 점검.
 class NodeSheet extends StatefulWidget {
@@ -67,72 +68,70 @@ class _NodeSheetState extends State<NodeSheet> {
   @override
   Widget build(BuildContext context) {
     final n = widget.node;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final study = StudyColors.from(context);
     final rel = _relation;
     final canCheck = widget.structure.kind != StructureKind.plan;
+    final source = widget.sourceDoc != null && n.sourcePage != null
+        ? '근거: ${widget.sourceDoc!.title} ${n.sourcePage}쪽'
+        : null;
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.xl,
+          0,
+          AppSpace.xl,
+          AppSpace.xl,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              n.label,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
             if (rel != null && rel.isNotEmpty)
-              Text(rel, style: TextStyle(color: scheme.onSurfaceVariant)),
+              Text(
+                rel,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            const SizedBox(height: 2),
+            Text(n.label, style: theme.textTheme.titleLarge),
             if (n.detail.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              const Text(
+              const SizedBox(height: AppSpace.lg),
+              Text(
                 '쉽게 말하면',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
               ),
-              const SizedBox(height: 4),
-              Text(n.detail, style: const TextStyle(height: 1.5)),
+              const SizedBox(height: AppSpace.xs),
+              Text(n.detail, style: theme.textTheme.bodyLarge),
             ],
-            if (n.quote != null || widget.sourceDoc != null) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  border: Border(
-                    left: BorderSide(color: scheme.primary, width: 3),
-                  ),
+            const SizedBox(height: AppSpace.lg),
+            if (n.quote != null)
+              QuoteBlock(
+                quote: n.quote!,
+                verified: n.quoteVerified,
+                source: source,
+                verifiedText: '원문에서 이 구절을 확인했습니다',
+                unverifiedText: '근거 미확인: 원문에서 이 구절을 찾지 못했습니다',
+              )
+            else if (source != null)
+              Text(
+                source,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (n.quote != null)
-                      Text('“${n.quote}”', style: const TextStyle(height: 1.5)),
-                    if (n.quote != null && n.quoteVerified != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: _VerifyBadge(verified: n.quoteVerified!),
-                      ),
-                    if (widget.sourceDoc != null && n.sourcePage != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          '근거: ${widget.sourceDoc!.title} ${n.sourcePage}쪽',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ] else ...[
-              const SizedBox(height: 14),
+              )
+            else
               Text(
                 '이 블록은 자료에서 직접 찾은 근거가 없습니다.',
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
               ),
-            ],
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpace.lg),
             Row(
               children: [
                 Expanded(
@@ -147,9 +146,9 @@ class _NodeSheetState extends State<NodeSheet> {
                     label: const Text('원문 보기'),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpace.sm),
                 Expanded(
-                  child: FilledButton.icon(
+                  child: FilledButton.tonalIcon(
                     onPressed: () {
                       Navigator.pop(context);
                       widget.onAsk('${n.label}이(가) 이해가 안 돼');
@@ -161,22 +160,30 @@ class _NodeSheetState extends State<NodeSheet> {
               ],
             ),
             if (canCheck) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpace.xl),
+              Text('이 개념, 이해했나요?', style: theme.textTheme.titleSmall),
+              const SizedBox(height: AppSpace.sm),
               Row(
                 children: [
                   Expanded(
                     child: _CheckButton(
                       label: '알아요',
-                      color: knownColor,
+                      icon: Icons.check_circle_outline,
+                      color: study.known,
+                      container: study.knownContainer,
+                      onContainer: study.onKnownContainer,
                       selected: _u == Understanding.known,
                       onTap: () => _mark(Understanding.known),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: _CheckButton(
                       label: '모르겠어요',
-                      color: unknownColor,
+                      icon: Icons.help_outline,
+                      color: study.unknown,
+                      container: study.unknownContainer,
+                      onContainer: study.onUnknownContainer,
                       selected: _u == Understanding.unknown,
                       onTap: () => _mark(Understanding.unknown),
                     ),
@@ -191,71 +198,46 @@ class _NodeSheetState extends State<NodeSheet> {
   }
 }
 
-/// 인용문이 원문에 실제로 있는지 앱이 확인한 결과.
-class _VerifyBadge extends StatelessWidget {
-  const _VerifyBadge({required this.verified});
-
-  final bool verified;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = verified ? knownColor : scheme.error;
-    return Row(
-      children: [
-        Icon(
-          verified ? Icons.verified_outlined : Icons.report_outlined,
-          size: 16,
-          color: color,
-        ),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            verified ? '원문에서 이 구절을 확인했습니다' : '근거 미확인: 원문에서 이 구절을 찾지 못했습니다',
-            style: TextStyle(color: color, fontSize: 13),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
+/// 이해도 버튼(52dp). 고르면 진한 색으로 채운다.
 class _CheckButton extends StatelessWidget {
   const _CheckButton({
     required this.label,
+    required this.icon,
     required this.color,
+    required this.container,
+    required this.onContainer,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
+  final IconData icon;
   final Color color;
+  final Color container;
+  final Color onContainer;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fg = selected ? theme.colorScheme.surface : onContainer;
     return Material(
-      color: selected ? color : color.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(12),
+      color: selected ? color : container,
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 13),
+        child: SizedBox(
+          height: 52,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (selected) ...[
-                const Icon(Icons.check, size: 18, color: Colors.white),
-                const SizedBox(width: 4),
-              ],
+              Icon(selected ? Icons.check : icon, size: 20, color: fg),
+              const SizedBox(width: 6),
               Text(
                 label,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: selected ? Colors.white : color,
-                ),
+                style: theme.textTheme.labelLarge?.copyWith(color: fg),
               ),
             ],
           ),

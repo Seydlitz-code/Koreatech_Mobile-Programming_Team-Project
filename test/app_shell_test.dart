@@ -364,14 +364,15 @@ void main() {
       await tester.tap(find.byTooltip('이 지도로 퀴즈'));
       await tester.pumpAndSettle();
 
-      expect(find.text('지도 퀴즈 1 / 1'), findsOneWidget);
+      expect(find.text('지도 퀴즈'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
       final check = find.widgetWithText(FilledButton, '정답 확인');
       expect(tester.widget<FilledButton>(check).onPressed, isNull);
       await tester.tap(find.text('O'));
       await tester.pump();
       await tester.tap(check);
       await tester.pumpAndSettle();
-      expect(find.text('✓ 정답이에요'), findsOneWidget);
+      expect(find.text('정답이에요'), findsOneWidget);
       expect(find.text('원문에서 이 구절을 확인했습니다'), findsOneWidget);
       expect(find.text('근거: 강의 1쪽'), findsOneWidget);
 

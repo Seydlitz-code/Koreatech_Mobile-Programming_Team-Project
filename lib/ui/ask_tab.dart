@@ -51,19 +51,29 @@ class _AskTabState extends State<AskTab> {
     widget.onAsk(q);
   }
 
+  void _pick(String q) => setState(() {
+    _query.text = q;
+    _query.selection = TextSelection.collapsed(offset: q.length);
+  });
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final ready = widget.docs.where((d) => d.isIndexed).length;
+    final canSend = _query.text.trim().isNotEmpty;
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.sm,
+        AppSpace.screen,
+        AppSpace.section,
+      ),
       children: [
         Row(
           children: [
-            const Expanded(
-              child: Text(
-                '무엇이 궁금한가요?',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-              ),
+            Expanded(
+              child: Text('무엇이 궁금한가요?', style: theme.textTheme.headlineMedium),
             ),
             IconButton(
               tooltip: '설정',
@@ -72,52 +82,133 @@ class _AskTabState extends State<AskTab> {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpace.xs),
         Text(
           '자료에서 찾은 내용을 개념 지도, 로드맵, 흐름도처럼 질문에 맞는 모양으로 보여 드려요.',
-          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
-        ),
-        const SizedBox(height: 18),
-        TextField(
-          controller: _query,
-          minLines: 1,
-          maxLines: 4,
-          textInputAction: TextInputAction.send,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _submit(),
-          decoration: InputDecoration(
-            hintText: '질문을 입력하세요',
-            filled: true,
-            fillColor: scheme.surfaceContainerHighest,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide.none,
-            ),
-            suffixIcon: IconButton(
-              tooltip: '질문하기',
-              icon: const Icon(Icons.send),
-              onPressed: _query.text.trim().isEmpty ? null : _submit,
-            ),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: cs.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 16),
-        const SectionTitle('자주 하는 질문'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final q in AskTab.examples)
-              ActionChip(
-                label: Text(q),
-                onPressed: () => setState(() {
-                  _query.text = q;
-                  _query.selection = TextSelection.collapsed(offset: q.length);
-                }),
+        const SizedBox(height: AppSpace.lg),
+        // 작성 카드: 이 화면의 주인공.
+        Container(
+          padding: const EdgeInsets.fromLTRB(4, 4, 10, 10),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: cs.primary, width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: cs.primary.withValues(alpha: 0.10),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
               ),
-          ],
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _query,
+                minLines: 2,
+                maxLines: 5,
+                textInputAction: TextInputAction.send,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _submit(),
+                style: theme.textTheme.bodyLarge,
+                decoration: const InputDecoration(
+                  hintText: '예) 경사하강법에서 학습률이 왜 중요해?',
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+              ),
+              Row(
+                children: [
+                  const SizedBox(width: 10),
+                  StatusPill(
+                    widget.docs.isEmpty ? '등록된 자료 없음' : '자료 $ready개에서 찾기',
+                    tone: widget.docs.isEmpty
+                        ? PillTone.warn
+                        : PillTone.primary,
+                    icon: Icons.description_outlined,
+                  ),
+                  const Spacer(),
+                  SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton.filled(
+                      tooltip: '질문하기',
+                      icon: const Icon(Icons.arrow_upward),
+                      onPressed: canSend ? _submit : null,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 24),
-        const SectionTitle('내 자료함'),
+        const SizedBox(height: AppSpace.xxl),
+        const SectionTitle('자주 하는 질문'),
+        SizedBox(
+          height: 116,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: AskTab.examples.length,
+            separatorBuilder: (_, _) => const SizedBox(width: AppSpace.sm),
+            itemBuilder: (_, i) {
+              final q = AskTab.examples[i];
+              return SizedBox(
+                width: 176,
+                child: Material(
+                  color: cs.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _pick(q),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpace.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.chat_bubble_outline,
+                            size: 18,
+                            color: cs.primary,
+                          ),
+                          const SizedBox(height: 6),
+                          Expanded(
+                            child: Text(
+                              q,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: cs.onSurface,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: AppSpace.xxl),
+        SectionTitle(
+          '내 자료함',
+          trailing: widget.docs.isEmpty
+              ? null
+              : TextButton(
+                  onPressed: widget.onOpenDocs,
+                  child: Text('전체 ${widget.docs.length}개'),
+                ),
+        ),
         if (widget.docs.isEmpty)
           EmptyState(
             icon: Icons.picture_as_pdf_outlined,
@@ -129,58 +220,63 @@ class _AskTabState extends State<AskTab> {
             ),
           )
         else
-          Card(
-            elevation: 0,
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (final d in widget.docs.take(3))
-                  ListTile(
-                    leading: const Icon(Icons.picture_as_pdf_outlined),
-                    title: Text(
-                      d.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      d.isIndexed ? '${d.pageCount}쪽 · 색인 완료' : '색인 미완료',
+          GroupCard(
+            children: [
+              for (final d in widget.docs.take(3))
+                ListTile(
+                  leading: const IconTile(Icons.picture_as_pdf_outlined),
+                  title: Text(
+                    d.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  subtitle: Text(
+                    d.isIndexed ? '${d.pageCount}쪽 · 색인 완료' : '색인 미완료',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
                     ),
                   ),
-                if (widget.docs.length > 3)
-                  ListTile(
-                    title: Text('외 ${widget.docs.length - 3}개 전체 보기'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: widget.onOpenDocs,
-                  ),
-              ],
-            ),
+                  trailing: d.isIndexed
+                      ? null
+                      : const StatusPill('이어서 색인', tone: PillTone.warn),
+                  onTap: widget.onOpenDocs,
+                ),
+              if (widget.docs.length > 3)
+                ListTile(
+                  title: Text('외 ${widget.docs.length - 3}개 전체 보기'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: widget.onOpenDocs,
+                ),
+            ],
           ),
         if (widget.recent.isNotEmpty) ...[
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpace.xxl),
           const SectionTitle('최근 만든 지도'),
-          for (final m in widget.recent)
-            Card(
-              elevation: 0,
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: Icon(kindIcon(m.structure.kind)),
-                title: Text(
-                  m.structure.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          GroupCard(
+            children: [
+              for (final m in widget.recent)
+                ListTile(
+                  leading: IconTile(kindIcon(m.structure.kind)),
+                  title: Text(
+                    m.structure.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  subtitle: Text(
+                    m.question,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: StatusPill(m.structure.kind.label),
+                  onTap: () => widget.onOpenMap(m),
                 ),
-                subtitle: Text(
-                  m.question,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: Text(
-                  m.structure.kind.label,
-                  style: TextStyle(color: scheme.primary, fontSize: 12),
-                ),
-                onTap: () => widget.onOpenMap(m),
-              ),
-            ),
+            ],
+          ),
         ],
       ],
     );

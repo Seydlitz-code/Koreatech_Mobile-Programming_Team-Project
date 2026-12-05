@@ -10,6 +10,7 @@ import 'library.dart';
 import 'search.dart';
 import 'store.dart';
 import 'ui/app_shell.dart';
+import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,12 +50,11 @@ class PdfSearchApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF426B9C);
     return MaterialApp(
       title: 'PDF 검색 도우미',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: seed),
-      darkTheme: ThemeData(colorSchemeSeed: seed, brightness: Brightness.dark),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
       home: AppShell(
         appDb: appDb,
         library: library,

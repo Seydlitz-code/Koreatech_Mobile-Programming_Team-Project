@@ -64,10 +64,7 @@ class _CoursesPageState extends State<CoursesPage> {
           TextField(
             key: const Key('courseName'),
             controller: _name,
-            decoration: const InputDecoration(
-              labelText: '과목명',
-              border: OutlineInputBorder(),
-            ),
+            decoration: const InputDecoration(labelText: '과목명'),
           ),
           const SizedBox(height: 10),
           Row(
@@ -76,10 +73,7 @@ class _CoursesPageState extends State<CoursesPage> {
                 child: TextField(
                   key: const Key('courseGrade'),
                   controller: _grade,
-                  decoration: const InputDecoration(
-                    labelText: '성적 (예: B+, F)',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: '성적 (예: B+, F)'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -88,7 +82,6 @@ class _CoursesPageState extends State<CoursesPage> {
                   controller: _term,
                   decoration: const InputDecoration(
                     labelText: '학기 (예: 2학년 1학기)',
-                    border: OutlineInputBorder(),
                   ),
                 ),
               ),
@@ -105,10 +98,7 @@ class _CoursesPageState extends State<CoursesPage> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: '학점',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: '학점'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -116,10 +106,7 @@ class _CoursesPageState extends State<CoursesPage> {
                 child: DropdownButtonFormField<String>(
                   key: const Key('courseCategory'),
                   initialValue: _category,
-                  decoration: const InputDecoration(
-                    labelText: '이수구분',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: '이수구분'),
                   items: [
                     for (final c in AppStore.categories)
                       DropdownMenuItem(value: c, child: Text(c)),
@@ -146,7 +133,6 @@ class _CoursesPageState extends State<CoursesPage> {
             )
           else
             Card(
-              elevation: 0,
               clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [

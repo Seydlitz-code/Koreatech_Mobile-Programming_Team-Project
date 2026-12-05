@@ -3,86 +3,239 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../ai/structure.dart';
+import '../../store.dart';
 import 'structure_view.dart';
 
 /// 개념 지도. 상위 개념은 위, 중앙 개념과 동위 개념은 가운데 줄,
-/// 하위 개념은 아래, 하위의 세부 개념은 그 아래 줄에 둔다.
-class ConceptMapView extends StatelessWidget {
-  const ConceptMapView({super.key, required this.ctx});
+/// 하위 개념은 깊이만큼 아래로 내려가며 부모가 자식들 가운데 위에 온다.
+/// 하위 개념이 있는 블록은 접고 펼 수 있고, 지도는 손가락으로 옮기고 확대한다.
+class ConceptMapView extends StatefulWidget {
+  const ConceptMapView({
+    super.key,
+    required this.ctx,
+    this.fullscreen = false,
+    this.initialCollapsed,
+  });
 
   final NodeContext ctx;
+
+  /// 전체 화면으로 연 지도면 전체 화면 버튼을 숨긴다.
+  final bool fullscreen;
+
+  /// 처음 접어 둘 블록. 없으면 노드가 많을 때 [ConceptLayout.autoCollapse]를 쓴다.
+  final Set<String>? initialCollapsed;
 
   static const nodeW = 112.0;
   static const nodeH = 48.0;
   static const gapX = 12.0;
   static const gapY = 52.0;
-  static const pad = 8.0;
+  static const pad = 16.0;
+  static const minScale = 0.4;
+  static const maxScale = 2.5;
+
+  @override
+  State<ConceptMapView> createState() => _ConceptMapViewState();
+}
+
+class _ConceptMapViewState extends State<ConceptMapView> {
+  late final Set<String> _collapsed =
+      widget.initialCollapsed?.toSet() ??
+      ConceptLayout.autoCollapse(widget.ctx.structure);
+  final _tc = TransformationController();
+  Size? _fittedFor;
+  Size _viewport = Size.zero;
+
+  @override
+  void dispose() {
+    _tc.dispose();
+    super.dispose();
+  }
+
+  void _fit(Size content) {
+    if (_viewport.isEmpty) return;
+    final s = math
+        .min(
+          1.0,
+          math.min(
+            _viewport.width / content.width,
+            _viewport.height / content.height,
+          ),
+        )
+        .clamp(ConceptMapView.minScale, 1.0);
+    final dx = math.max(0.0, (_viewport.width - content.width * s) / 2);
+    final dy = math.max(0.0, (_viewport.height - content.height * s) / 2);
+    _tc.value = Matrix4.diagonal3Values(s, s, 1)..setTranslationRaw(dx, dy, 0);
+  }
+
+  void _zoom(double factor) {
+    final s = _tc.value.getMaxScaleOnAxis();
+    final next = (s * factor).clamp(
+      ConceptMapView.minScale,
+      ConceptMapView.maxScale,
+    );
+    final k = next / s;
+    final c = _viewport.center(Offset.zero);
+    _tc.value =
+        (Matrix4.diagonal3Values(k, k, 1)
+              ..setTranslationRaw(c.dx * (1 - k), c.dy * (1 - k), 0))
+            .multiplied(_tc.value);
+  }
+
+  void _toggle(String id) => setState(() {
+    if (!_collapsed.remove(id)) _collapsed.add(id);
+  });
+
+  Future<void> _openFullscreen() async {
+    final s = widget.ctx.structure;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(s.title)),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: ConceptMapView(
+                ctx: widget.ctx,
+                fullscreen: true,
+                initialCollapsed: _collapsed,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) setState(() {}); // 전체 화면에서 바꾼 이해도 색 반영
+  }
 
   @override
   Widget build(BuildContext context) {
-    final layout = ConceptLayout.of(ctx.structure);
-    final cols = layout.rows.fold<int>(1, (m, r) => math.max(m, r.length));
-    final width = pad * 2 + cols * nodeW + (cols - 1) * gapX;
-    final height =
-        pad * 2 + layout.rows.length * nodeH + (layout.rows.length - 1) * gapY;
-
-    final pos = <String, Offset>{};
-    for (var r = 0; r < layout.rows.length; r++) {
-      final row = layout.rows[r];
-      final rowW = row.length * nodeW + (row.length - 1) * gapX;
-      final x0 = (width - rowW) / 2;
-      for (var i = 0; i < row.length; i++) {
-        pos[row[i].id] = Offset(
-          x0 + i * (nodeW + gapX),
-          pad + r * (nodeH + gapY),
-        );
-      }
-    }
-
+    final ctx = NodeContext(
+      structure: widget.ctx.structure,
+      store: widget.ctx.store,
+      onTap: (n) async {
+        await widget.ctx.onTap(n);
+        if (mounted) setState(() {});
+      },
+    );
+    final layout = ConceptLayout.of(ctx.structure, collapsed: _collapsed);
     final scheme = Theme.of(context).colorScheme;
+    const w = ConceptMapView.nodeW, h = ConceptMapView.nodeH;
+
     return LayoutBuilder(
       builder: (context, box) {
-        final w = math.max(width, box.maxWidth);
-        final dx = (w - width) / 2;
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Container(
-            width: w,
-            height: height,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-            ),
+        _viewport = box.biggest;
+        if (_fittedFor != _viewport) {
+          _fittedFor = _viewport;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _fit(layout.size);
+          });
+        }
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: ColoredBox(
+            color: scheme.surfaceContainerLow,
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: _EdgePainter(
-                      edges: [
-                        for (final e in layout.edges)
-                          if (pos[e.$1] != null && pos[e.$2] != null)
-                            (
-                              pos[e.$1]! + Offset(dx, 0),
-                              pos[e.$2]! + Offset(dx, 0),
-                              e.$3,
+                  child: InteractiveViewer(
+                    transformationController: _tc,
+                    constrained: false,
+                    minScale: ConceptMapView.minScale,
+                    maxScale: ConceptMapView.maxScale,
+                    boundaryMargin: const EdgeInsets.all(240),
+                    child: SizedBox.fromSize(
+                      size: layout.size,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _EdgePainter(
+                                edges: [
+                                  for (final (a, b, dashed) in layout.edges)
+                                    (
+                                      layout.positions[a]!,
+                                      layout.positions[b]!,
+                                      dashed,
+                                    ),
+                                ],
+                                color: scheme.outline,
+                              ),
                             ),
-                      ],
-                      color: scheme.outline,
+                          ),
+                          for (final MapEntry(key: id, value: p)
+                              in layout.positions.entries)
+                            Positioned(
+                              left: p.dx,
+                              top: p.dy,
+                              width: w,
+                              height: h,
+                              child: NodeChip(
+                                node: layout.byId[id]!,
+                                ctx: ctx,
+                                emphasis: id == layout.centerId,
+                              ),
+                            ),
+                          for (final MapEntry(key: id, value: p)
+                              in layout.positions.entries)
+                            if (layout.hasChildren(id) && id != layout.centerId)
+                              Positioned(
+                                left: p.dx + w / 2 - 20,
+                                top: p.dy + h - 14,
+                                width: 40,
+                                height: 40,
+                                child: _ToggleBadge(
+                                  key: ValueKey('toggle-$id'),
+                                  hidden: layout.hiddenCount[id],
+                                  alert: layout
+                                      .hiddenIds(id)
+                                      .any(
+                                        (x) =>
+                                            ctx.understanding(
+                                              layout.byId[x]!,
+                                            ) ==
+                                            Understanding.unknown,
+                                      ),
+                                  onTap: () => _toggle(id),
+                                ),
+                              ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                for (final n in layout.rows.expand((r) => r))
-                  Positioned(
-                    left: pos[n.id]!.dx + dx,
-                    top: pos[n.id]!.dy,
-                    width: nodeW,
-                    height: nodeH,
-                    child: NodeChip(
-                      node: n,
-                      ctx: ctx,
-                      emphasis: n.role == NodeRole.center,
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Card(
+                    elevation: 1,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '맞춤',
+                          icon: const Icon(Icons.fit_screen_outlined),
+                          onPressed: () => _fit(layout.size),
+                        ),
+                        IconButton(
+                          tooltip: '축소',
+                          icon: const Icon(Icons.remove),
+                          onPressed: () => _zoom(1 / 1.25),
+                        ),
+                        IconButton(
+                          tooltip: '확대',
+                          icon: const Icon(Icons.add),
+                          onPressed: () => _zoom(1.25),
+                        ),
+                        if (!widget.fullscreen)
+                          IconButton(
+                            tooltip: '전체 화면',
+                            icon: const Icon(Icons.fullscreen),
+                            onPressed: _openFullscreen,
+                          ),
+                      ],
                     ),
                   ),
+                ),
               ],
             ),
           ),
@@ -92,64 +245,297 @@ class ConceptMapView extends StatelessWidget {
   }
 }
 
-/// 노드를 줄로 나누고 연결선을 정한다. 순수 계산이라 테스트할 수 있다.
+/// 블록 아래의 접기/펼치기 꼬리표. 접혀 있으면 숨은 개수(+N), 펼쳐져 있으면 −.
+/// 숨은 개념 중 "모르겠어요"가 있으면 빨갛게 표시한다.
+class _ToggleBadge extends StatelessWidget {
+  const _ToggleBadge({
+    super.key,
+    required this.hidden,
+    required this.alert,
+    required this.onTap,
+  });
+
+  final int? hidden;
+  final bool alert;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final collapsed = hidden != null;
+    final bg = alert ? unknownColor : scheme.secondaryContainer;
+    final fg = alert ? Colors.white : scheme.onSecondaryContainer;
+    return Semantics(
+      button: true,
+      label: collapsed ? '하위 개념 $hidden개 펼치기' : '하위 개념 접기',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Center(
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 24),
+            height: 22,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: scheme.surface, width: 1.5),
+            ),
+            child: Text(
+              collapsed ? '+$hidden' : '−',
+              style: TextStyle(
+                color: fg,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 노드 위치와 연결선을 정한다. 순수 계산이라 테스트할 수 있다.
+///
+/// - 상위 개념(parent)은 맨 윗줄, 중앙 위 가운데.
+/// - 동위 개념(sibling)은 중앙 양옆, 점선으로 잇는다.
+/// - 나머지는 parent_id를 따라 중앙에서 내려가는 트리. 깊이 제한이 없고,
+///   부모가 없거나 모르는 부모·순환에 걸린 노드는 중앙에 붙인다.
+/// - 각 부모는 자식들 가운데 위에 오고, 형제 서브트리는 겹치지 않는다.
 class ConceptLayout {
-  ConceptLayout(this.rows, this.edges);
+  ConceptLayout._({
+    required this.centerId,
+    required this.byId,
+    required this.positions,
+    required this.rowOf,
+    required this.size,
+    required this.edges,
+    required this.depthOf,
+    required Map<String, List<String>> children,
+    required this.hiddenCount,
+  }) : _children = children;
 
-  final List<List<StructureNode>> rows;
+  final String centerId;
+  final Map<String, StructureNode> byId;
 
-  /// (위 노드 id, 아래 노드 id, 점선 여부). 동위 노드는 같은 줄이라 위·아래 대신 좌·우.
+  /// 보이는 노드의 왼쪽 위 좌표(논리 픽셀).
+  final Map<String, Offset> positions;
+  final Map<String, int> rowOf;
+  final Size size;
+
+  /// 보이는 (위 노드 id, 아래 노드 id, 점선 여부). 동위 노드는 같은 줄이라 좌·우.
   final List<(String, String, bool)> edges;
 
-  factory ConceptLayout.of(KnowledgeStructure s) {
+  /// 모든 노드의 깊이. 상위 -1, 중앙·동위 0, 하위 1부터.
+  final Map<String, int> depthOf;
+  final Map<String, List<String>> _children;
+
+  /// 접힌 블록 → 그 아래 숨은 노드 수.
+  final Map<String, int> hiddenCount;
+
+  bool hasChildren(String id) => _children[id]?.isNotEmpty ?? false;
+
+  /// [id] 아래의 모든 하위 노드.
+  Iterable<String> hiddenIds(String id) sync* {
+    if (!hiddenCount.containsKey(id)) return;
+    yield* _descendants(id);
+  }
+
+  Iterable<String> _descendants(String id) sync* {
+    for (final c in _children[id] ?? const <String>[]) {
+      yield c;
+      yield* _descendants(c);
+    }
+  }
+
+  /// 줄별로 묶은 보이는 노드(왼쪽부터).
+  List<List<StructureNode>> get rows {
+    final byRow = <int, List<String>>{};
+    for (final id in positions.keys) {
+      byRow.putIfAbsent(rowOf[id]!, () => []).add(id);
+    }
+    final keys = byRow.keys.toList()..sort();
+    return [
+      for (final r in keys)
+        [
+          for (final id
+              in byRow[r]!
+                ..sort((a, b) => positions[a]!.dx.compareTo(positions[b]!.dx)))
+            byId[id]!,
+        ],
+    ];
+  }
+
+  /// 노드가 [threshold]개보다 많으면 깊이 1 아래를 접어 둔다.
+  static Set<String> autoCollapse(KnowledgeStructure s, {int threshold = 12}) {
+    if (s.nodes.length <= threshold) return {};
+    final full = ConceptLayout.of(s);
+    return {
+      for (final e in full.depthOf.entries)
+        if (e.value >= 1 && full.hasChildren(e.key)) e.key,
+    };
+  }
+
+  factory ConceptLayout.of(
+    KnowledgeStructure s, {
+    Set<String> collapsed = const {},
+  }) {
+    const slot = ConceptMapView.nodeW + ConceptMapView.gapX;
+    const rowH = ConceptMapView.nodeH + ConceptMapView.gapY;
+    const pad = ConceptMapView.pad;
     final nodes = s.ordered;
+    final byId = {for (final n in nodes) n.id: n};
+    if (nodes.isEmpty) {
+      return ConceptLayout._(
+        centerId: '',
+        byId: byId,
+        positions: const {},
+        rowOf: const {},
+        size: Size.zero,
+        edges: const [],
+        depthOf: const {},
+        children: const {},
+        hiddenCount: const {},
+      );
+    }
     final center =
         nodes.where((n) => n.role == NodeRole.center).firstOrNull ??
         nodes.first;
-    final parents = nodes.where((n) => n.role == NodeRole.parent).toList();
-    final siblings = nodes.where((n) => n.role == NodeRole.sibling).toList();
-    final placed = {
-      center.id,
-      ...parents.map((n) => n.id),
-      ...siblings.map((n) => n.id),
+    final parents = [
+      for (final n in nodes)
+        if (n.role == NodeRole.parent && n.id != center.id) n.id,
+    ];
+    final siblings = [
+      for (final n in nodes)
+        if (n.role == NodeRole.sibling && n.id != center.id) n.id,
+    ];
+    final fixed = {center.id, ...parents, ...siblings};
+    final rest = [
+      for (final n in nodes)
+        if (!fixed.contains(n.id)) n,
+    ];
+    final restIds = {for (final n in rest) n.id};
+
+    // 트리 자식 목록. 모르는 부모는 중앙으로.
+    final children = <String, List<String>>{center.id: []};
+    for (final n in rest) {
+      final p = n.parentId;
+      final parent = p != null && p != n.id && restIds.contains(p)
+          ? p
+          : center.id;
+      children.putIfAbsent(parent, () => []).add(n.id);
+    }
+    String? parentOf(String id) {
+      for (final e in children.entries) {
+        if (e.value.contains(id)) return e.key;
+      }
+      return null;
+    }
+
+    // 깊이. 중앙에서 닿지 않는 노드(순환)는 끊어서 중앙에 붙인다.
+    final depth = <String, int>{
+      center.id: 0,
+      for (final p in parents) p: -1,
+      for (final sb in siblings) sb: 0,
+    };
+    void walk(String id, int d) {
+      depth[id] = d;
+      for (final c in children[id] ?? const <String>[]) {
+        if (!depth.containsKey(c)) walk(c, d + 1);
+      }
+    }
+
+    walk(center.id, 0);
+    for (final n in rest) {
+      if (depth.containsKey(n.id)) continue;
+      children[parentOf(n.id)]?.remove(n.id);
+      children[center.id]!.add(n.id);
+      walk(n.id, 1);
+    }
+
+    // 보이는 트리의 가로 칸 수와 칸 위치(노드 가운데, 칸 단위).
+    List<String> shown(String id) => collapsed.contains(id) && id != center.id
+        ? const []
+        : (children[id] ?? const []);
+    final x = <String, double>{};
+    final hidden = <String, int>{};
+    double place(String id, double left) {
+      final kids = shown(id);
+      if (kids.isEmpty) {
+        x[id] = left + 0.5;
+        if (_hasKids(children, id) && id != center.id) {
+          hidden[id] = _count(children, id);
+        }
+        return 1;
+      }
+      var used = 0.0;
+      for (final k in kids) {
+        used += place(k, left + used);
+      }
+      x[id] = (x[kids.first]! + x[kids.last]!) / 2;
+      return used;
+    }
+
+    place(center.id, 0);
+    final cx = x[center.id]!;
+    final half = (siblings.length / 2).ceil();
+    for (var i = 0; i < siblings.length; i++) {
+      x[siblings[i]] = i < half ? cx - (half - i) : cx + (i - half + 1);
+    }
+    for (var i = 0; i < parents.length; i++) {
+      x[parents[i]] = cx - (parents.length - 1) / 2 + i;
+    }
+
+    final top = parents.isEmpty ? 0 : 1;
+    final rowOf = <String, int>{for (final id in x.keys) id: top + depth[id]!};
+    final minX = x.values.reduce(math.min);
+    final maxX = x.values.reduce(math.max);
+    final rowCount = rowOf.values.reduce(math.max) + 1;
+    final positions = <String, Offset>{
+      for (final id in [
+        ...parents,
+        ...siblings,
+        center.id,
+        ...nodes
+            .map((n) => n.id)
+            .where((id) => restIds.contains(id) && x.containsKey(id)),
+      ])
+        id: Offset(pad + (x[id]! - minX) * slot, pad + rowOf[id]! * rowH),
     };
 
-    // 중앙 바로 아래: parent_id가 중앙이거나, 부모가 없는 나머지.
-    final level1 = [
-      for (final n in nodes)
-        if (!placed.contains(n.id) &&
-            (n.parentId == center.id || n.parentId == null))
-          n,
-    ];
-    placed.addAll(level1.map((n) => n.id));
-    // 그 아래: 나머지 전부를 부모 순서대로.
-    final level2 = <StructureNode>[];
-    for (final p in level1) {
-      level2.addAll(
-        nodes.where((n) => !placed.contains(n.id) && n.parentId == p.id),
-      );
-    }
-    placed.addAll(level2.map((n) => n.id));
-    level2.addAll(nodes.where((n) => !placed.contains(n.id)));
-
-    final half = (siblings.length / 2).ceil();
-    final middle = [...siblings.take(half), center, ...siblings.skip(half)];
-
     final edges = <(String, String, bool)>[
-      for (final p in parents) (p.id, center.id, false),
-      for (final sb in siblings) (center.id, sb.id, true),
-      for (final c in level1) (center.id, c.id, false),
-      for (final g in level2)
-        if (g.parentId != null) (g.parentId!, g.id, false),
+      for (final p in parents) (p, center.id, false),
+      for (final sb in siblings) (center.id, sb, true),
+      for (final e in children.entries)
+        if (positions.containsKey(e.key))
+          for (final c in e.value)
+            if (positions.containsKey(c)) (e.key, c, false),
     ];
 
-    return ConceptLayout([
-      if (parents.isNotEmpty) parents,
-      middle,
-      if (level1.isNotEmpty) level1,
-      if (level2.isNotEmpty) level2,
-    ], edges);
+    return ConceptLayout._(
+      centerId: center.id,
+      byId: byId,
+      positions: positions,
+      rowOf: rowOf,
+      size: Size(
+        pad * 2 + (maxX - minX) * slot + ConceptMapView.nodeW,
+        pad * 2 + (rowCount - 1) * rowH + ConceptMapView.nodeH + 16,
+      ),
+      edges: edges,
+      depthOf: depth,
+      children: children,
+      hiddenCount: hidden,
+    );
   }
+
+  static bool _hasKids(Map<String, List<String>> children, String id) =>
+      children[id]?.isNotEmpty ?? false;
+
+  static int _count(Map<String, List<String>> children, String id) => [
+    for (final c in children[id] ?? const <String>[]) 1 + _count(children, c),
+  ].fold(0, (a, b) => a + b);
 }
 
 class _EdgePainter extends CustomPainter {
@@ -198,6 +584,5 @@ class _EdgePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_EdgePainter old) =>
-      old.edges != edges || old.color != color;
+  bool shouldRepaint(_EdgePainter old) => true;
 }

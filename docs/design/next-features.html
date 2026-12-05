@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>다음 기능 미리보기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE 팀 회의용 설계 미리보기: 차분하고 실제 앱처럼
+   IDEA 지난 초안의 학습용 지도를 이어, 찾기 → 고르기 → 풀어 보기 → 복습의 순환
+   PICTURE 휴대폰 화면 7장을 코발트 띠에서 가로로 넘겨 보기
+   COLOUR 흰 바탕, 코발트 #2747d6, 알아요 #12a46b / 모르겠어요 #e5484d
+   TYPE IBM Plex Sans KR 제목 + Noto Sans KR 본문 / LAYOUT 요약 → 화면 → 기능별 설계 → 순서 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1226);--ink:light-dark(#111633,#e8ebf7);--mute:light-dark(#545b78,#a7aecb);--line:light-dark(#dfe3f0,#262d4d);--panel:light-dark(#f4f6fc,#141a36);--co:#2747d6;--ok:#12a46b;--no:#e5484d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"IBM Plex Sans KR","Noto Sans KR",sans-serif;letter-spacing:-.02em;line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:12px}h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:17px;color:var(--mute);margin-top:14px}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px;margin-top:22px}
+.keys div{border-top:3px solid var(--co);padding-top:10px}.keys b{display:block;font-family:"IBM Plex Sans KR",sans-serif;font-size:17px}.keys span{color:var(--mute);font-size:15px}
+.stage{background:var(--co);color:#fff}.stage h2{color:#fff}.stage .sub{color:#d9e0ff;margin-bottom:18px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.nav button{font:600 15px "Noto Sans KR",sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid #ffffff66;background:#ffffff14;color:#fff;cursor:pointer}
+.nav button:hover,.nav button[aria-current=true]{background:#fff;color:var(--co)}.nav button:focus-visible{outline:3px solid #ffd84d;outline-offset:2px}
+.rail{display:flex;gap:28px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 18px;scrollbar-color:#ffffff66 transparent}
+.shot{flex:none;width:300px;scroll-snap-align:start}.cap{margin-top:14px;font-size:15px;color:#e6eaff}.cap b{display:block;color:#fff;font-size:17px;font-family:"IBM Plex Sans KR",sans-serif}
+.ph{width:300px;height:620px;border-radius:40px;background:#0b0f22;padding:10px;box-shadow:0 18px 40px #0a144d55}
+.scr{position:relative;height:100%;border-radius:31px;background:#f6f7fb;color:#151a33;overflow:hidden;display:flex;flex-direction:column;font-size:13px;line-height:1.45}
+.sb{display:flex;justify-content:space-between;padding:10px 20px 4px;font:600 12px system-ui,sans-serif}
+.ab{display:flex;align-items:center;gap:8px;padding:4px 14px 6px;font:700 15px "IBM Plex Sans KR",sans-serif}.ab .sp{flex:1}.ab i{font-style:normal;color:#545b78;font-size:15px}
+.body{flex:1;padding:4px 14px 10px;overflow:hidden;display:flex;flex-direction:column;gap:8px}
+.tb{display:flex;justify-content:space-around;border-top:1px solid #e3e6f0;background:#fff;padding:8px 0 14px;font-size:11px;color:#7a809a}.tb .on{color:var(--co);font-weight:700}
+.ttl{font:700 18px "IBM Plex Sans KR",sans-serif;letter-spacing:-.02em}.muted{color:#6a7090;font-size:12px}
+.card{background:#fff;border-radius:14px;padding:10px 12px;border:1px solid #e6e9f3}
+.q{background:#fff;border:1.5px solid var(--co);border-radius:14px;padding:9px 12px;font-weight:700}
+.step{display:flex;gap:9px;align-items:flex-start}.step b{display:block;font-size:13px}.step span{color:#6a7090;font-size:12px}
+.dot{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font:700 11px sans-serif;color:#fff;background:var(--ok)}
+.dot.run{background:var(--co);animation:pulse 1.2s infinite}.dot.wait{background:#c9cee0}
+@keyframes pulse{50%{opacity:.45}}@media(prefers-reduced-motion:reduce){.dot.run{animation:none}}
+.new{display:inline-block;background:#ffe9a8;color:#6b4a00;border-radius:6px;font-size:10px;font-weight:700;padding:0 5px;margin-left:4px;vertical-align:1px}
+.ok{color:var(--ok)}.bad{color:var(--no)}
+.legend{display:flex;gap:10px;font-size:11px;color:#545b78}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.mapbox{position:relative;flex:1;background:#eceff8;border-radius:14px;overflow:hidden}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%}
+.zoom{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:5px}
+.zoom span{width:30px;height:30px;border-radius:9px;background:#fff;box-shadow:0 2px 6px #0b0f2222;display:grid;place-items:center;font-weight:700;font-size:13px}
+.full{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:9px;background:#fff;display:grid;place-items:center;font-size:13px;box-shadow:0 2px 6px #0b0f2222}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;padding:10px 16px 18px;box-shadow:0 -8px 24px #0b0f2233;display:flex;flex-direction:column;gap:8px}
+.grab{width:38px;height:4px;border-radius:2px;background:#d3d7e6;margin:0 auto 4px}
+.quote{border-left:3px solid var(--co);background:#f3f5ff;padding:7px 9px;border-radius:0 8px 8px 0;font-size:12px}
+.btns{display:flex;gap:8px}.btn{flex:1;text-align:center;border-radius:12px;padding:9px 0;font-weight:700;font-size:13px;border:1.5px solid #cdd3ea;background:#fff}
+.btn.pri{background:var(--co);color:#fff;border-color:var(--co)}.btn.k{background:#e3f6ee;color:var(--ok);border-color:transparent}.btn.u{background:var(--no);color:#fff;border-color:var(--no)}
+.grp{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin-top:2px}.grp span{font-weight:400;color:#6a7090;font-size:11px}
+.it{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e6e9f3;border-radius:11px;padding:6px 10px}
+.it i{width:9px;height:9px;border-radius:50%;flex:none}.it b{font-size:13px}.it span{margin-left:auto;color:#6a7090;font-size:11px}
+.due{background:#e8ecff;border-radius:14px;padding:10px 12px}.due b{display:block;font-size:14px}
+.bar{height:6px;border-radius:3px;background:#dfe3f0;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+.opt{background:#fff;border:1.5px solid #e1e5f2;border-radius:12px;padding:9px 11px;font-size:13px}
+.ox{display:flex;gap:10px}.ox div{flex:1;text-align:center;font:700 30px "IBM Plex Sans KR",sans-serif;padding:10px 0;border-radius:14px;background:#fff;border:1.5px solid #e1e5f2}
+.ox .pick{background:#e3f6ee;border-color:var(--ok);color:var(--ok)}
+.big{font:700 30px "IBM Plex Sans KR",sans-serif;letter-spacing:-.02em}
+.res{display:flex;justify-content:space-between;background:#fff;border:1px solid #e6e9f3;border-radius:11px;padding:7px 10px;font-size:12.5px}
+.hit{background:#fff;border:1px solid #e6e9f3;border-radius:12px;padding:8px 10px;font-size:12px}.hit b{font-size:12.5px}
+mark{background:#ffe48a;color:inherit;border-radius:3px;padding:0 1px}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,34em),1fr));gap:18px}
+.feat article{border:1px solid var(--line);border-radius:16px;padding:18px 20px;background:var(--panel)}
+.feat .meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.pill{font-size:13px;border-radius:12px;padding:2px 10px;background:light-dark(#e8ecff,#1d2758);color:light-dark(#2238a8,#c9d3ff)}
+.pill.r{background:light-dark(#fff0e0,#3a2412);color:light-dark(#8a4b00,#ffcf9a)}
+.feat ul{margin:6px 0 0;padding-left:20px}.feat li{margin-bottom:4px}
+.order{counter-reset:o;list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.order li{counter-increment:o;display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start}
+.order li::before{content:counter(o);width:34px;height:34px;border-radius:50%;background:var(--co);color:#fff;display:grid;place-items:center;font-weight:700}
+.order small{color:var(--mute);display:block}
+.note{border-left:3px solid var(--co);padding:6px 14px;color:var(--mute)}
+@media(max-width:600px){.shot,.ph{width:280px}.ph{height:590px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>다음 단계: 더 잘 찾고, 스스로 복습하는 앱</h1>
+  <p class="lead">검색 다섯 가지 고도화(③ FTS5 검색, ④ 재순위화, ⑦ 퀴즈, ⑧ 학습 루프, ⑩ 개념 지도 조작성)를 Claude Fable 5.2가 현재 코드를 읽고 설계했습니다. 아래 화면은 그 설계대로 만들었을 때의 모습입니다. 아직 코드는 바꾸지 않았습니다.</p>
+  <div class="keys">
+    <div><b>③ FTS5 검색</b><span>전체 스캔 대신 색인으로 후보를 찾고, 순위는 지금 점수 그대로</span></div>
+    <div><b>④ 근거 선별</b><span>후보 36곳을 작은 모델이 12곳으로 추림. 실패해도 답은 나옴</span></div>
+    <div><b>⑦ 출처 퀴즈</b><span>원문에서 확인된 구절로만 문제를 냄. 채점은 앱이 직접</span></div>
+    <div><b>⑧ 학습 루프</b><span>모르는 개념은 다음 답에서 더 쉽게, 자료별 복습 일정</span></div>
+    <div><b>⑩ 지도 조작</b><span>확대·이동, 많으면 접기, 깊은 개념도 겹치지 않게</span></div>
+  </div>
+</div></header>
+
+<section class="band stage"><div class="wrap">
+  <h2>화면 미리보기</h2>
+  <p class="sub">예시 내용으로 그린 화면입니다. 버튼을 누르거나 가로로 넘겨 보세요.</p>
+  <div class="nav" id="nav"></div>
+  <div class="rail" id="rail">
+
+  <div class="shot" id="s1"><div class="ph"><div class="scr">
+    <div class="sb"><span>9:41</span><span>●●● 5G</span></div>
+    <div class="ab">답을 만드는 중</div>
+    <div class="body">
+      <div class="muted">질문</div><div class="q">경사하강법이 이해가 안 돼</div>
+      <div class="step"><div class="dot">✓</div><div><b>1. 의도 분석</b><span>개념 이해</span></div></div>
+      <div class="step"><div class="dot">✓</div><div><b>2. 지식 구조 설계</b><span>개념 지도</span></div></div>
+      <div class="step"><div class="dot">✓</div><div><b>3. 검색 질의 생성</b><span>경사하강법 · 학습률 · 모멘텀 · 손실 함수</span></div></div>
+      <div class="step"><div class="dot">✓</div><div><b>4. 문서 검색</b><span>후보 36곳 찾음</span></div></div>
+      <div class="step"><div class="dot run">5</div><div><b>5. 근거 선별<em class="new">새 단계</em></b><span>36곳 중 12곳 고르는 중</span></div></div>
+      <div class="step"><div class="dot wait"></div><div><b style="color:#8a90aa">6. 지식 구조화</b></div></div>
+      <div class="step"><div class="dot wait"></div><div><b style="color:#8a90aa">7. 시각화</b></div></div>
+      <div class="card muted" style="margin-top:auto">선별이 실패하면 "선별 생략 · 검색 점수 순 14곳 사용"으로 표시하고 그대로 진행합니다.</div>
+    </div>
+  </div></div><p class="cap"><b>① 근거 선별 단계</b>검색은 넓게, 구조화에 넣는 조각은 작은 모델이 골라 좁게.</p></div>
+
+  <div class="shot" id="s2"><div class="ph"><div class="scr">
+    <div class="sb"><span>9:41</span><span>●●● 5G</span></div>
+    <div class="ab">개념 지도<span class="sp"></span><i>⇄</i><i>✎</i></div>
+    <div class="body">
+      <div class="ttl">경사하강법</div>
+      <div class="muted">기울기의 반대 방향으로 조금씩 이동해 손실을 줄이는 방법 <u>더보기</u></div>
+      <div class="ok" style="font-size:12px">✓ 원문 근거 확인 9 / 10</div>
+      <div class="mapbox">
+        <svg viewBox="0 0 260 300" aria-label="개념 지도 예시">
+          <g stroke="#8790b3" stroke-width="1.3" fill="none">
+            <path d="M130 36 V70"/><path d="M98 82 H70" stroke-dasharray="4 3"/><path d="M162 82 H190" stroke-dasharray="4 3"/>
+            <path d="M130 94 C130 112 40 112 40 128"/><path d="M130 94 C130 112 100 112 100 128"/><path d="M130 94 C130 112 160 112 160 128"/><path d="M130 94 C130 112 220 112 220 128"/>
+            <path d="M40 152 C40 172 30 172 30 188"/><path d="M40 152 C40 172 86 172 86 188"/>
+          </g>
+          <g font-family="Noto Sans KR,sans-serif" font-size="10.5" text-anchor="middle" font-weight="600">
+            <rect x="96" y="14" width="68" height="24" rx="7" fill="#fff" stroke="#cdd3ea"/><text x="130" y="30" fill="#151a33">최적화</text>
+            <rect x="8" y="70" width="62" height="24" rx="7" fill="#fff" stroke="#cdd3ea"/><text x="39" y="86" fill="#151a33">뉴턴 방법</text>
+            <rect x="98" y="68" width="64" height="28" rx="8" fill="#2747d6"/><text x="130" y="86" fill="#fff" font-weight="700">경사하강법</text>
+            <rect x="190" y="70" width="64" height="24" rx="7" fill="#fff" stroke="#cdd3ea"/><text x="222" y="86" fill="#151a33">확률적 GD</text>
+            <rect x="10" y="128" width="60" height="24" rx="7" fill="#e5484d"/><text x="40" y="144" fill="#fff">학습률</text>
+            <rect x="72" y="128" width="56" height="24" rx="7" fill="#12a46b"/><text x="100" y="144" fill="#fff">기울기</text>
+            <rect x="132" y="128" width="56" height="24" rx="7" fill="#fff" stroke="#cdd3ea"/><text x="160" y="144" fill="#151a33">손실 함수</text>
+            <rect x="192" y="128" width="56" height="24" rx="7" fill="#e5484d"/><text x="220" y="144" fill="#fff">모멘텀</text>
+            <rect x="2" y="188" width="56" height="24" rx="7" fill="#fff" stroke="#cdd3ea"/><text x="30" y="204" fill="#151a33">학습률 감쇠</text>
+            <rect x="62" y="188" width="48" height="24" rx="7" fill="#fff" stroke="#cdd3ea"/><text x="86" y="204" fill="#151a33">발산</text>
+            <circle cx="40" cy="158" r="7" fill="#fff" stroke="#8790b3"/><text x="40" y="162" font-size="10" fill="#545b78">−</text>
+            <circle cx="220" cy="158" r="9" fill="#e5484d"/><text x="220" y="162" font-size="9" fill="#fff">+2</text>
+          </g>
+        </svg>
+        <div class="full">⛶</div>
+        <div class="zoom"><span>맞춤</span><span>+</span><span>−</span></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--ok)"></i>알아요</span><span><i style="background:var(--no)"></i>모르겠어요</span><span><i style="background:#fff;border:1px solid #c4c9dc"></i>아직 안 봄</span></div>
+    </div>
+  </div></div><p class="cap"><b>② 확대·접기 개념 지도</b>두 손가락으로 확대, 끌어서 이동. 하위가 많으면 +2처럼 접혀 있고, 숨은 모르는 개념이 있으면 빨간 배지.</p></div>
+
+  <div class="shot" id="s3"><div class="ph"><div class="scr">
+    <div class="sb"><span>9:41</span><span>●●● 5G</span></div>
+    <div class="ab">개념 지도</div>
+    <div class="body" style="opacity:.35"><div class="ttl">경사하강법</div><div class="mapbox"></div></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="ttl">학습률</div><div class="muted">경사하강법의 하위 개념</div>
+      <b style="font-size:13px">쉽게 말하면</b>
+      <div>한 번에 얼마나 크게 움직일지 정하는 보폭이에요. 너무 크면 골짜기를 지나쳐 버려요.<em class="new">모르는 개념이라 더 쉽게</em></div>
+      <div class="quote">“학습률이 너무 크면 최솟값을 지나쳐 발산할 수 있다”<div class="ok" style="margin-top:4px">✓ 원문에서 이 구절을 확인했습니다</div><div class="muted">근거: 인공지능개론 5주차 42쪽</div></div>
+      <div class="btns"><div class="btn">원문 보기</div><div class="btn pri">이 개념으로 지도</div></div>
+      <div class="btns"><div class="btn k">알아요</div><div class="btn u">✓ 모르겠어요</div></div>
+    </div>
+  </div></div><p class="cap"><b>③ 모르는 개념은 더 쉽게</b>"모르겠어요"로 표시한 개념이 다음 답에 나오면 비유 하나를 들어 두 문장으로 설명합니다.</p></div>
+
+  <div class="shot" id="s4"><div class="ph"><div class="scr">
+    <div class="sb"><span>9:41</span><span>●●● 5G</span></div>
+    <div class="body" style="padding-top:8px">
+      <div class="ttl">학습 점검</div>
+      <div><b>12개 중 7개 이해</b> <span class="muted">· 퀴즈로 확인 3</span></div>
+      <div class="bar"><i style="width:58%"></i></div>
+      <div class="due"><b>오늘 복습할 개념 5개</b><span class="muted">인공지능개론 3 · 모바일프로그래밍 2</span><div class="btn pri" style="margin-top:8px">복습 퀴즈 시작</div></div>
+      <div class="grp">인공지능개론 5주차<span>모름 3 / 전체 6 · 이 자료로 퀴즈</span></div>
+      <div class="it"><i style="background:var(--no)"></i><b>학습률</b><span>오늘 복습</span></div>
+      <div class="it"><i style="background:var(--no)"></i><b>모멘텀</b><span>오늘 복습</span></div>
+      <div class="it"><i style="background:var(--ok)"></i><b>배치 크기</b><span>3일 뒤 복습</span></div>
+      <div class="it"><i style="background:var(--ok)"></i><b>기울기</b><span>✓ 퀴즈 2회 연속 정답</span></div>
+      <div class="grp">모바일프로그래밍 03 액티비티<span>모름 2 / 전체 3</span></div>
+      <div class="it"><i style="background:var(--no)"></i><b>onPause</b><span>오늘 복습</span></div>
+    </div>
+    <div class="tb"><span>홈</span><span>지도</span><span>검색</span><span>자료함</span><span class="on">점검</span></div>
+  </div></div><p class="cap"><b>④ 자료별 복습 일정</b>모르는 개념을 자료별로 묶고, 오늘 복습할 것을 위에 모읍니다. 간격은 0·1·3·7·14일.</p></div>
+
+  <div class="shot" id="s5"><div class="ph"><div class="scr">
+    <div class="sb"><span>9:41</span><span>●●● 5G</span></div>
+    <div class="ab"><i>✕</i>복습 퀴즈 3 / 6</div>
+    <div class="bar" style="margin:0 14px"><i style="width:50%;background:var(--co)"></i></div>
+    <div class="body" style="padding-top:8px">
+      <div><span class="pill" style="font-size:11px">onPause</span> <span class="muted">OX</span></div>
+      <div class="card" style="font-weight:700">다른 액티비티가 화면 일부를 가리면 onStop()이 먼저 호출된다.</div>
+      <div class="ox"><div>O</div><div class="pick">X</div></div>
+      <div class="card"><b class="ok">✓ 정답이에요</b><div style="margin:3px 0 6px">일부만 가려질 때는 onPause()까지만 호출돼요.</div>
+        <div class="quote">“액티비티가 부분적으로 가려지면 onPause()가 호출된다”<div class="ok" style="margin-top:4px">✓ 원문에서 이 구절을 확인했습니다</div><div class="muted">근거: 모바일프로그래밍 03 액티비티 17쪽</div></div></div>
+      <div class="btns" style="margin-top:auto"><div class="btn">원문 보기</div><div class="btn pri">다음 문제</div></div>
+    </div>
+  </div></div><p class="cap"><b>⑤ 출처가 있는 퀴즈</b>모든 문제에 원문 구절이 붙고, 앱이 그 구절을 원문에서 확인한 문제만 냅니다. 4지선다·OX·빈칸.</p></div>
+
+  <div class="shot" id="s6"><div class="ph"><div class="scr">
+    <div class="sb"><span>9:41</span><span>●●● 5G</span></div>
+    <div class="ab">퀴즈 결과</div>
+    <div class="body">
+      <div class="big">6문제 중 4개 정답</div>
+      <div class="bar"><i style="width:67%"></i></div>
+      <div class="muted" style="margin-top:4px">이해도가 이렇게 바뀌었어요</div>
+      <div class="res"><span><b>학습률</b> <span class="ok">✓✓</span></span><b class="ok">알아요로 변경</b></div>
+      <div class="res"><span><b>onPause</b> <span class="ok">✓</span></span><span>3일 뒤 복습</span></div>
+      <div class="res"><span><b>배치 크기</b> <span class="ok">✓</span></span><span>7일 뒤 복습</span></div>
+      <div class="res"><span><b>모멘텀</b> <span class="bad">✗</span></span><b class="bad">내일 다시 복습</b></div>
+      <div class="res"><span><b>onStop</b> <span class="bad">✗</span></span><b class="bad">내일 다시 복습</b></div>
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:7px">
+        <div class="btn pri">틀린 개념 지도로 보기</div><div class="btn">틀린 문제 다시 풀기</div><div class="btn">점검으로 돌아가기</div>
+      </div>
+    </div>
+  </div></div><p class="cap"><b>⑥ 결과가 학습 기록으로</b>맞히면 복습 간격이 늘고, 틀리면 다음 날 다시. 두 번 연속 맞히면 "알아요"로 올라갑니다.</p></div>
+
+  <div class="shot" id="s7"><div class="ph"><div class="scr">
+    <div class="sb"><span>9:41</span><span>●●● 5G</span></div>
+    <div class="body" style="padding-top:8px">
+      <div class="ttl">검색</div>
+      <div class="q" style="font-weight:500">선수 과목 모바일프로그래밍</div>
+      <div class="muted">2개 문서 · 9곳</div>
+      <div class="hit"><b>2021 대학요람 · 214쪽</b><div>…<mark>모바일프로그래밍</mark>(3학점) <mark>선수과목</mark>: 객체지향프로그래밍, 자료구조…</div></div>
+      <div class="hit"><b>2021 대학요람 · 208쪽</b><div>…전공선택 <mark>모바일프로그래밍</mark> 3-1 … <mark>선수</mark> 이수 권장…</div></div>
+      <div class="hit"><b>모바일프로그래밍 01 OT · 3쪽</b><div>…이 <mark>과목</mark>은 자바와 객체지향을 <mark>선수</mark> 지식으로…</div></div>
+      <div class="card muted">두 글자 검색어("학점", "전공")도 찾습니다. 세 글자 이상은 색인으로, 두 글자는 기존 방식으로 찾아 합칩니다.</div>
+    </div>
+    <div class="tb"><span>홈</span><span>지도</span><span class="on">검색</span><span>자료함</span><span>점검</span></div>
+  </div></div><p class="cap"><b>⑦ 빨라진 검색</b>화면은 그대로이고 속도와 순위가 좋아집니다. 띄어쓰기 무시, 강조, 쪽당 한 건은 유지.</p></div>
+
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>기능별 설계</h2>
+  <div class="feat">
+    <article><h3>③ FTS5 검색</h3><div class="meta"><span class="pill">노력 M</span><span class="pill r">CI SQLite 지원 확인 필요</span></div>
+      <p>공백을 뺀 본문을 SQLite FTS5(trigram)로 색인해 후보만 빠르게 찾고, 순위는 지금의 근접도·연속 일치 점수를 그대로 씁니다. bm25는 자료가 적으면 0에 가까워 동점 정렬에만 씁니다.</p>
+      <ul><li>기존 DB는 처음 열 때 색인을 한 번 만들고, 청크 추가·삭제는 트리거가 따라갑니다.</li>
+      <li>trigram은 두 글자 검색어를 못 찾아(실제로 재현) 두 글자는 기존 LIKE로 찾아 합칩니다.</li>
+      <li>Android 번들 SQLite 3.52.0에 FTS5와 trigram이 들어 있는 것을 확인했습니다. 실제 기기 실행과 CI(ubuntu) 지원은 미확인이라, 안 되면 지금 검색으로 자동 폴백합니다.</li></ul></article>
+    <article><h3>④ 근거 선별(재순위화)</h3><div class="meta"><span class="pill">노력 S~M</span></div>
+      <p>검색을 검색어당 12곳, 최대 36곳으로 넓히고 작은 모델이 질문과 구조에 필요한 12곳을 번호로 고릅니다. 후보가 14곳 이하면 호출하지 않습니다.</p>
+      <ul><li>번호만 받으므로 출력이 짧고, 없는 조각을 지어낼 수 없습니다.</li>
+      <li>20초 안에 실패하거나 고른 것이 4곳 미만이면 검색 점수 순으로 돌아갑니다. 답이 멈추지 않습니다.</li>
+      <li>일반 RAG 비교는 공정성을 위해 선별 없이 둡니다.</li></ul></article>
+    <article><h3>⑦ 출처 기반 퀴즈</h3><div class="meta"><span class="pill">노력 L</span><span class="pill r">OX·4지선다의 의미 정확성은 코드로 보장 불가</span></div>
+      <p>모르는 개념이나 저장된 지도에서 문제를 만들고, 모든 문제에 원문 구절을 붙입니다. 지금의 인용 검증을 그대로 써서 원문에서 확인된 문제만 냅니다.</p>
+      <ul><li>빈칸 문제는 앱이 원문 구절에서 직접 빈칸을 만들어 근거가 가장 확실합니다.</li>
+      <li>채점은 앱이 합니다(띄어쓰기·조사 무시). 서술형 LLM 채점은 비용과 오채점 때문에 뺐습니다.</li>
+      <li>만든 문제는 저장해 다시 풀 때 API를 부르지 않습니다. 이상한 문제는 "이 문제 이상해요"로 지웁니다.</li></ul></article>
+    <article><h3>⑧ 학습 루프</h3><div class="meta"><span class="pill">노력 M</span></div>
+      <p>자기 점검에 근거 문서와 복습 상자(0~4단계, 0·1·3·7·14일)를 더합니다. 퀴즈를 맞히면 상자가 올라가고, 틀리면 처음으로 돌아갑니다.</p>
+      <ul><li>다음 답변에는 질문과 관련 있는 개념만 넣습니다. 모르는 개념은 쉬운 비유로, 아는 개념은 짧게 설명합니다.</li>
+      <li>개념은 이름으로 구분해서 "학습률"과 "러닝레이트"는 다른 개념이 됩니다. 지금도 있는 한계입니다.</li></ul></article>
+    <article><h3>⑩ 개념 지도 조작성</h3><div class="meta"><span class="pill">노력 M</span><span class="pill">다른 작업과 병행 가능</span></div>
+      <p>부모가 자식 묶음 가운데 위에 오는 트리 배치로 바꿔 깊이 3 이상도 겹치지 않게 합니다. 지금은 깊이 3 이상이 마지막 줄에 몰립니다.</p>
+      <ul><li>노드가 12개를 넘으면 깊은 가지를 접고 +3 배지로 펼칩니다.</li>
+      <li>두 손가락 확대·이동과 맞춤·+·− 버튼, 전체 화면을 둡니다.</li>
+      <li>지금은 지도가 세로 스크롤 목록 안에 있어 확대와 스크롤이 부딪힙니다. 개념 지도일 때만 화면 배치를 바꿉니다.</li></ul></article>
+  </div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+  <h2>권장 구현 순서</h2>
+  <ol class="order">
+    <li><div><b>③ FTS5 검색</b><small>검색 기반. 첫 PR에서 CI의 SQLite 지원 여부가 바로 드러납니다.</small></div></li>
+    <li><div><b>④ 근거 선별</b><small>③ 다음이 좋지만 강한 의존은 없습니다. 진행 단계가 7개로 바뀝니다.</small></div></li>
+    <li><div><b>인용 검증 분리 + ⑧ 기본(문서 연결, 복습 상자, 쉬운 설명)</b><small>퀴즈가 쓰는 바탕입니다.</small></div></li>
+    <li><div><b>⑦ 퀴즈</b><small>가장 큰 작업. 문제 생성, 검증, 채점, 저장, 세 화면.</small></div></li>
+    <li><div><b>⑧ 마무리(퀴즈 결과 → 복습 일정, 점검 탭 개편)</b><small>⑦에 의존합니다.</small></div></li>
+    <li><div><b>⑩ 개념 지도</b><small>독립적이라 다른 팀원이 1~5와 동시에 진행할 수 있습니다.</small></div></li>
+  </ol>
+  <p class="note" style="margin-top:18px">화면의 내용은 예시입니다. 실제 문구와 숫자는 등록한 자료와 모델 응답에 따라 달라집니다.</p>
+</div></section>
+
+<script>
+{
+  const rail=document.getElementById('rail'),nav=document.getElementById('nav');
+  const shots=[...rail.querySelectorAll('.shot')];
+  const names=['근거 선별','개념 지도','쉬운 설명','학습 점검','퀴즈','퀴즈 결과','검색'];
+  nav.innerHTML=names.map((n,i)=>`<button type="button" data-i="${i}">${i+1}. ${n}</button>`).join('');
+  const btns=[...nav.children];
+  const go=i=>{i=Math.max(0,Math.min(shots.length-1,i));rail.scrollTo({left:shots[i].offsetLeft-rail.offsetLeft,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
+  nav.addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(+b.dataset.i)});
+  const cur=()=>{let best=0,d=1e9;shots.forEach((s,i)=>{const x=Math.abs(s.offsetLeft-rail.offsetLeft-rail.scrollLeft);if(x<d){d=x;best=i}});return best};
+  const mark=()=>{const c=cur();btns.forEach((b,i)=>b.setAttribute('aria-current',i===c))};
+  rail.addEventListener('scroll',()=>requestAnimationFrame(mark));mark();
+  document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(cur()+1);if(e.key==='ArrowLeft')go(cur()-1)});
+}
+</script>
+</body>
+</html>

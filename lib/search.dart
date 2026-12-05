@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:sqlite3/sqlite3.dart';
+
 import 'db.dart';
 
 class SearchHit {
@@ -38,22 +40,7 @@ class SearchEngine {
     final tokens = rawTokens.map(AppDb.compact).toSet().toList();
 
     // 1) 후보 수집: 토큰(조사를 뗀 형태) 중 하나라도 포함한 청크
-    final candidates = <int, Map<String, Object?>>{};
-    for (final t in tokens.map(stem).toSet()) {
-      final escaped = t
-          .replaceAll(r'\', r'\\')
-          .replaceAll('%', r'\%')
-          .replaceAll('_', r'\_');
-      final rows = _appDb.db.select(
-        'SELECT id, doc_id, page_no, text, compact FROM chunk '
-        "WHERE compact LIKE ? ESCAPE '\\'"
-        '${docId != null ? ' AND doc_id = ?' : ''}',
-        ['%$escaped%', ?docId],
-      );
-      for (final r in rows) {
-        candidates[r['id'] as int] = Map<String, Object?>.from(r);
-      }
-    }
+    final candidates = _candidates(tokens.map(stem).toSet().toList(), docId);
 
     // 하이라이트·미리보기는 조사를 뗀 형태로 찾는다("선수과목은" → "선수과목").
     final terms = tokens.map(stem).toSet().toList();
@@ -79,6 +66,67 @@ class SearchEngine {
       ..sort((a, b) => b.score.compareTo(a.score));
     return results.take(limit).toList();
   }
+
+  /// 3글자 이상은 FTS5 색인으로, 그보다 짧으면 LIKE로 찾아 합친다.
+  Map<int, Map<String, Object?>> _candidates(List<String> stems, int? docId) {
+    final out = <int, Map<String, Object?>>{};
+    void addRows(Iterable<Row> rows) {
+      for (final r in rows) {
+        out[r['id'] as int] = Map<String, Object?>.from(r);
+      }
+    }
+
+    final long = [
+      for (final t in stems)
+        if (t.runes.length >= 3) t,
+    ];
+    final short = [
+      for (final t in stems)
+        if (t.runes.length < 3) t,
+    ];
+    if (long.isNotEmpty && _appDb.ftsAvailable) {
+      try {
+        addRows(
+          _appDb.db.select(
+            'SELECT c.id, c.doc_id, c.page_no, c.text, c.compact '
+            'FROM chunk_fts JOIN chunk c ON c.id = chunk_fts.rowid '
+            'WHERE chunk_fts MATCH ?'
+            '${docId != null ? ' AND c.doc_id = ?' : ''} '
+            'ORDER BY bm25(chunk_fts) LIMIT $ftsLimit',
+            [ftsQuery(long), ?docId],
+          ),
+        );
+      } on SqliteException {
+        short.addAll(long); // 색인이 망가졌으면 LIKE로 찾는다.
+      }
+    } else {
+      short.addAll(long);
+    }
+    for (final t in short) {
+      final escaped = t
+          .replaceAll(r'\', r'\\')
+          .replaceAll('%', r'\%')
+          .replaceAll('_', r'\_');
+      addRows(
+        _appDb.db.select(
+          'SELECT id, doc_id, page_no, text, compact FROM chunk '
+          "WHERE compact LIKE ? ESCAPE '\\'"
+          '${docId != null ? ' AND doc_id = ?' : ''}',
+          ['%$escaped%', ?docId],
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// FTS 후보 상한. 최종 순위는 Dart 점수로 다시 매긴다.
+  static const ftsLimit = 500;
+
+  /// FTS5 MATCH 식. 토큰마다 큰따옴표로 감싸 AND, NEAR, *, - 같은 문법을 글자로 다룬다.
+  static String ftsQuery(List<String> tokens) => tokens
+      .where((t) => t.isNotEmpty)
+      .map((t) => '"${t.replaceAll('"', '""')}"')
+      .join(' OR ');
 
   /// 순수 함수: 청크 하나의 점수. (tokens: 공백 제거된 소문자 토큰)
   ///

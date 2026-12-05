@@ -33,7 +33,12 @@ class _NodeSheetState extends State<NodeSheet> {
 
   void _mark(Understanding u) {
     final next = _u == u ? null : u; // 같은 버튼을 다시 누르면 표시 해제
-    widget.store.setUnderstanding(widget.node.label, next);
+    widget.store.setUnderstanding(
+      widget.node.label,
+      next,
+      docId: widget.node.sourceDocId,
+      page: widget.node.sourcePage,
+    );
     setState(() => _u = next);
   }
 

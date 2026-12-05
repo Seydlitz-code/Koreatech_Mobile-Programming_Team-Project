@@ -96,5 +96,52 @@ void main() {
 
       expect(engine.search('공학 융합계열').map((h) => h.pageNo), [2, 1]);
     });
+
+    test('FTS5 trigram 색인을 쓴다', () {
+      expect(appDb.ftsAvailable, isTrue);
+    });
+
+    test('두 글자 검색어도 찾고, 긴 검색어와 섞어도 찾는다', () {
+      final doc = indexer.upsertDocument('/a.pdf', 'h1');
+      addChunk(doc, 1, '졸업 학점은 130학점입니다');
+      addChunk(doc, 2, '모바일프로그래밍 선수과목: 자바');
+      addChunk(doc, 3, '관계없는 내용');
+
+      expect(engine.search('학점').map((h) => h.pageNo), [1]);
+      expect(engine.search('모바일프로그래밍 선수').map((h) => h.pageNo), [2]);
+    });
+
+    test('따옴표와 FTS 문법 글자가 있어도 오류 없이 글자로 찾는다', () {
+      final doc = indexer.upsertDocument('/a.pdf', 'h1');
+      addChunk(doc, 1, 'say "hello" AND NEAR c++*');
+
+      expect(engine.search('"hello"').map((h) => h.pageNo), [1]);
+      expect(engine.search('AND NEAR').map((h) => h.pageNo), [1]);
+      expect(engine.search('c++*').map((h) => h.pageNo), [1]);
+    });
+
+    test('색인 없던 DB를 다시 열면 기존 청크도 색인한다', () {
+      final raw = appDb.db;
+      final doc = indexer.upsertDocument('/a.pdf', 'h1');
+      raw.execute('DROP TRIGGER chunk_fts_ai');
+      raw.execute('DROP TRIGGER chunk_fts_ad');
+      raw.execute('DROP TABLE chunk_fts');
+      addChunk(doc, 1, '경사하강법과 학습률');
+
+      final reopened = AppDb.forDatabase(raw);
+      expect(reopened.ftsAvailable, isTrue);
+      expect(SearchEngine(reopened).search('경사하강법').map((h) => h.pageNo), [1]);
+    });
+
+    test('문서를 지우면 색인에서도 빠진다', () {
+      final doc = indexer.upsertDocument('/a.pdf', 'h1');
+      addChunk(doc, 1, '경사하강법과 학습률');
+      appDb.db.execute('DELETE FROM document WHERE id = ?', [doc]);
+
+      expect(engine.search('경사하강법'), isEmpty);
+      appDb.db.execute(
+        "INSERT INTO chunk_fts(chunk_fts) VALUES ('integrity-check')",
+      );
+    });
   });
 }

@@ -48,6 +48,15 @@ void main() {
     });
   });
 
+  group('SearchEngine.ftsQuery', () {
+    test('토큰을 따옴표로 감싸 OR로 잇고, 안의 따옴표는 두 번 쓴다', () {
+      expect(
+        SearchEngine.ftsQuery(['학습률', 'say"hi', '']),
+        '"학습률" OR "say""hi"',
+      );
+    });
+  });
+
   group('SearchEngine.stem', () {
     test('끝 조사를 떼되 두 글자 미만이 되면 그대로 둔다', () {
       expect(SearchEngine.stem('선수과목은'), '선수과목');

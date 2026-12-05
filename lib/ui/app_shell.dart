@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ai/claude_client.dart';
 import '../ai/provider.dart';
+import '../ai/quiz.dart';
 import '../ai/provider.dart' as ai show verifyKey;
 import '../ai/pipeline.dart';
 import '../ai/structure.dart';
@@ -14,6 +15,7 @@ import 'ask_tab.dart';
 import 'check_tab.dart';
 import 'common.dart';
 import 'compare_page.dart';
+import 'quiz_page.dart';
 import 'document_tab.dart';
 import 'maps_tab.dart';
 import 'result_page.dart';
@@ -244,6 +246,7 @@ class _AppShellState extends State<AppShell> {
           cachedAt: cachedAt,
           onDone: (s) => widget.store.saveMap(question, s, docsKey: docsKey),
           onCompare: (s) => _compare(question, s),
+          onQuiz: _quizFromMap,
           viewBuilder: (s) => StructureView(
             structure: s,
             docs: _docs,
@@ -259,6 +262,46 @@ class _AppShellState extends State<AppShell> {
       ),
     );
     if (mounted) setState(() {}); // 최근 지도, 점검 목록 갱신
+  }
+
+  /// 지도의 근거 확인된 개념으로 퀴즈. 모르는 개념을 먼저 낸다.
+  void _quizFromMap(KnowledgeStructure s) {
+    final nodes = s.nodes.where((n) => n.quoteVerified == true).toList()
+      ..sort((a, b) {
+        int rank(StructureNode n) =>
+            widget.store.understanding(n.label) == Understanding.unknown
+            ? 0
+            : 1;
+        return rank(a).compareTo(rank(b));
+      });
+    _quiz('지도 퀴즈', [
+      for (final n in nodes)
+        QuizTarget(n.label, docId: n.sourceDocId, page: n.sourcePage),
+    ]);
+  }
+
+  Future<void> _quiz(String title, List<QuizTarget> targets) async {
+    final key = widget.store.apiKey;
+    final maker = QuizMaker(
+      model: key == null ? null : widget.modelFor(widget.store.provider, key),
+      appDb: widget.appDb,
+      engine: widget.engine,
+      store: widget.store,
+    );
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => QuizPage(
+          title: title,
+          store: widget.store,
+          docs: _docs,
+          load: (onStage) => maker.prepare(targets, _docs, onStage: onStage),
+          onOpenSource: (doc, page, quote) =>
+              _open(doc, page: page, terms: [AppDb.compact(quote)]),
+          onAsk: _ask,
+        ),
+      ),
+    );
+    if (mounted) setState(() {}); // 점검 목록 갱신
   }
 
   void _compare(String question, KnowledgeStructure s) {
@@ -326,9 +369,18 @@ class _AppShellState extends State<AppShell> {
             ),
             CheckTab(
               checks: store.checks(),
+              docs: _docs,
               onAsk: _ask,
               onChange: (label, state) =>
                   setState(() => store.setUnderstanding(label, state)),
+              onQuiz: (title, entries) => _quiz(title, [
+                // 모르는 개념을 먼저 낸다.
+                for (final c in [
+                  ...entries.where((e) => e.state == Understanding.unknown),
+                  ...entries.where((e) => e.state != Understanding.unknown),
+                ])
+                  QuizTarget(c.label, docId: c.docId, page: c.page),
+              ]),
             ),
           ],
         ),

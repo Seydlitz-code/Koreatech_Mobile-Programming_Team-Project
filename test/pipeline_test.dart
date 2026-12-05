@@ -200,6 +200,113 @@ void main() {
     });
   });
 
+  group('학습 루프 기본', () {
+    final t0 = DateTime(2026, 12, 7, 9);
+
+    test('표시할 때 근거 문서를 저장하고, 모르는 개념은 바로 복습 대상이다', () {
+      store
+        ..setUnderstanding(
+          '학습률',
+          Understanding.unknown,
+          docId: 3,
+          page: 42,
+          now: t0,
+        )
+        ..setUnderstanding('기울기', Understanding.known, now: t0);
+      final c = {for (final e in store.checks()) e.label: e};
+
+      expect((c['학습률']!.docId, c['학습률']!.page, c['학습률']!.box), (3, 42, 0));
+      expect(c['기울기']!.box, 3);
+      expect(c['기울기']!.dueAt, t0.add(const Duration(days: 7)));
+      expect(store.dueChecks(t0).map((e) => e.label), ['학습률']);
+      expect(
+        store.dueChecks(t0.add(const Duration(days: 7))).map((e) => e.label),
+        ['학습률', '기울기'],
+      );
+
+      // 근거 없이 다시 표시해도 이전 근거는 남는다.
+      store.setUnderstanding('학습률', Understanding.unknown, now: t0);
+      expect(store.checks().firstWhere((e) => e.label == '학습률').docId, 3);
+    });
+
+    test('퀴즈: 두 번 연속 맞히면 알아요, 틀리면 상자 0과 다음 날 복습', () {
+      store.setUnderstanding('모멘텀', Understanding.unknown, now: t0);
+
+      final first = store.recordQuizResult('모멘텀', true, now: t0);
+      expect(
+        (first.after, first.dueAt),
+        (Understanding.unknown, t0.add(const Duration(days: 1))),
+      );
+      final second = store.recordQuizResult('모멘텀', true, now: t0);
+      expect(
+        (second.before, second.after),
+        (Understanding.unknown, Understanding.known),
+      );
+      expect(second.dueAt, t0.add(const Duration(days: 3)));
+
+      final wrong = store.recordQuizResult('모멘텀', false, now: t0);
+      expect(
+        (wrong.after, wrong.dueAt),
+        (Understanding.unknown, t0.add(const Duration(days: 1))),
+      );
+      final e = store.checks().single;
+      expect((e.box, e.source), (0, 'quiz'));
+    });
+
+    test('이전 버전 점검 행은 저장된 지도에서 근거 문서를 채운다', () {
+      store.saveMap(
+        '질문',
+        KnowledgeStructure.fromJson({
+          'structure': 'concept_map',
+          'title': 't',
+          'summary': '',
+          'advice': null,
+          'metrics': <Object?>[],
+          'nodes': [node('학습 률', doc: 5, page: 9)],
+        }),
+      );
+      appDb.db.execute(
+        "INSERT INTO concept_check (key, label, state, updated_at) "
+        "VALUES ('학습률', '학습률', 'unknown', 1)",
+      );
+
+      final reopened = AppStore(appDb);
+      final e = reopened.checks().single;
+      expect((e.docId, e.page), (5, 9));
+    });
+
+    test('질문이나 근거에 나오는 점검 개념만 다음 답변에 넣는다', () {
+      store
+        ..setUnderstanding('학습률', Understanding.unknown)
+        ..setUnderstanding('onPause', Understanding.unknown)
+        ..setUnderstanding('기울기', Understanding.known);
+      final ctx = LearnerContext.of(store.checks(), [
+        '경사하강법이 이해가 안 돼',
+        '학습 률이 크면 발산. 기울기 반대 방향',
+      ]);
+      expect(ctx.unknown, ['학습률']);
+      expect(ctx.known, ['기울기']);
+
+      final user = Prompts.structureUser(
+        '경사하강법?',
+        SearchPlan.fromJson({
+          'intent': 'concept',
+          'structure': 'concept_map',
+          'title': 't',
+          'queries': ['경사하강법'],
+          'use_course_records': false,
+        }),
+        const [],
+        const [],
+        learner: ctx,
+      );
+      expect(user, contains('학생이 모른다고 표시한 개념: 학습률'));
+      expect(user, contains('비유 하나'));
+      expect(user, contains('학생이 안다고 표시한 개념: 기울기'));
+      expect(user, isNot(contains('onPause')));
+    });
+  });
+
   group('AI 제공자', () {
     test('제공자별 키를 따로 저장하고 apiKey는 선택한 쪽을 쓴다', () {
       expect(store.provider, AiProvider.anthropic);
@@ -530,6 +637,7 @@ void main() {
       expect(stages, [
         Stage.intent,
         Stage.retrieve,
+        Stage.rerank,
         Stage.structure,
         Stage.render,
       ]);
@@ -637,6 +745,110 @@ void main() {
       expect(model.calls.single.fast, isFalse);
     });
 
+    group('근거 선별', () {
+      Map<String, Object?> planJson() => {
+        'intent': 'concept',
+        'structure': 'flow',
+        'title': 't',
+        'queries': ['학습률', '모멘텀'], // 각 10쪽, 합쳐 20개
+        'use_course_records': false,
+      };
+      Map<String, Object?> flowJson() => {
+        'structure': 'flow',
+        'title': 't',
+        'summary': '',
+        'advice': null,
+        'metrics': <Object?>[],
+        'nodes': [node('a')],
+      };
+      // 후보 20개(선별 기준 14개를 넘는다).
+      PdfDoc many() => addDoc('강의', [
+        for (var i = 1; i <= 10; i++) '학습률 설명 $i번째 쪽',
+        for (var i = 1; i <= 10; i++) '모멘텀 설명 $i번째 쪽',
+      ]);
+
+      test('후보가 많으면 작은 모델이 고른 조각만 고른 순서로 넘긴다', () async {
+        final doc = many();
+        final model = FakeModel([
+          planJson(),
+          {
+            'keep': [3, 1, 99, 3, 2, 5, 4, 6, 7, 8, 9],
+          },
+          flowJson(),
+        ]);
+        final progress = <Progress>[];
+        await StructuredSearch(
+          model: model,
+          appDb: appDb,
+          engine: engine,
+          store: store,
+        ).run('학습률?', [doc], onProgress: progress.add);
+
+        expect(model.calls, hasLength(3));
+        expect(model.calls[1].fast, isTrue);
+        expect(model.calls[1].user, contains('[20] 강의'));
+        final structureUser = model.calls[2].user;
+        final order = RegExp(
+          r'\[문서 \d+ · 강의 · (\d+)쪽\]',
+        ).allMatches(structureUser).map((m) => m.group(1)).toList();
+        expect(order, hasLength(9)); // 잘못된 99와 중복 3은 버림
+        final last = progress.last;
+        expect(
+          (last.found, last.kept, last.rerank),
+          (20, 9, RerankOutcome.selected),
+        );
+      });
+
+      test('선별이 실패하면 점수 순 14개로 계속한다', () async {
+        final doc = many();
+        final model = _ThrowOnSecond([planJson(), flowJson()]);
+        final progress = <Progress>[];
+        final r = await StructuredSearch(
+          model: model,
+          appDb: appDb,
+          engine: engine,
+          store: store,
+        ).run('학습률?', [doc], onProgress: progress.add);
+
+        expect(r.title, 't');
+        expect(progress.last.rerank, RerankOutcome.failed);
+        expect(progress.last.kept, StructuredSearch.maxExcerpts);
+      });
+
+      test('너무 적게 고르면(4개 미만) 점수 순으로 돌아간다', () async {
+        final doc = many();
+        final model = FakeModel([
+          planJson(),
+          {
+            'keep': [1, 2],
+          },
+          flowJson(),
+        ]);
+        final progress = <Progress>[];
+        await StructuredSearch(
+          model: model,
+          appDb: appDb,
+          engine: engine,
+          store: store,
+        ).run('학습률?', [doc], onProgress: progress.add);
+        expect(progress.last.rerank, RerankOutcome.failed);
+      });
+
+      test('후보가 적으면 선별을 부르지 않는다', () async {
+        final doc = addDoc('강의', ['학습률 설명']);
+        final model = FakeModel([planJson(), flowJson()]);
+        final progress = <Progress>[];
+        await StructuredSearch(
+          model: model,
+          appDb: appDb,
+          engine: engine,
+          store: store,
+        ).run('학습률?', [doc], onProgress: progress.add);
+        expect(model.calls, hasLength(2));
+        expect(progress.last.rerank, RerankOutcome.skipped);
+      });
+    });
+
     test('여러 단어 검색어가 실패하면 단어별로 다시 찾는다', () {
       final doc = addDoc('강의', ['경사하강법은 학습률이 중요하다']);
       final s = StructuredSearch(
@@ -689,4 +901,24 @@ void main() {
       expect(model.calls, isEmpty);
     });
   });
+}
+
+/// 두 번째 호출(근거 선별)에서만 실패하는 모델.
+class _ThrowOnSecond implements JsonModel {
+  _ThrowOnSecond(this.replies);
+  final List<Map<String, Object?>> replies;
+  var _n = 0;
+  var _i = 0;
+
+  @override
+  Future<Map<String, Object?>> complete({
+    required String system,
+    required String user,
+    required Map<String, Object?> schema,
+    required String effort,
+    bool fast = false,
+  }) async {
+    if (++_n == 2) throw ClaudeException('일시 오류');
+    return replies[_i++];
+  }
 }

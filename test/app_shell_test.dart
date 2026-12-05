@@ -335,6 +335,52 @@ void main() {
       expect(find.textContaining('참고한 원문: 강의 1쪽'), findsOneWidget);
     });
 
+    testWidgets('결과 화면에서 근거 확인된 개념으로 퀴즈를 풀고 결과가 점검에 반영된다', (tester) async {
+      addDoc('강의', ['학습률이 크면 발산']);
+      store.apiKey = 'k';
+      model = FakeModel([
+        plan('process', 'flow'),
+        flow('생명주기'),
+        {
+          'questions': [
+            {
+              'concept': 'onCreate',
+              'type': 'ox',
+              'question': '학습률이 크면 발산할 수 있다.',
+              'choices': <String>[],
+              'answer_index': null,
+              'answer_bool': true,
+              'answer_text': null,
+              'explanation': '원문에 그렇게 나와요.',
+              'source_doc_id': 1,
+              'source_page': 1,
+              'quote': '학습률이 크면 발산',
+            },
+          ],
+        },
+      ]);
+      await tester.pumpWidget(app());
+      await ask(tester, '생명주기 순서');
+      await tester.tap(find.byTooltip('이 지도로 퀴즈'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('지도 퀴즈 1 / 1'), findsOneWidget);
+      final check = find.widgetWithText(FilledButton, '정답 확인');
+      expect(tester.widget<FilledButton>(check).onPressed, isNull);
+      await tester.tap(find.text('O'));
+      await tester.pump();
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      expect(find.text('✓ 정답이에요'), findsOneWidget);
+      expect(find.text('원문에서 이 구절을 확인했습니다'), findsOneWidget);
+      expect(find.text('근거: 강의 1쪽'), findsOneWidget);
+
+      await tester.tap(find.text('결과 보기'));
+      await tester.pumpAndSettle();
+      expect(find.text('1문제 중 1개 정답'), findsOneWidget);
+      expect(store.checks().single.source, 'quiz');
+    });
+
     testWidgets('자료에서 못 찾으면 오류와 다시 시도 버튼을 보여 준다', (tester) async {
       addDoc('강의', ['전혀 다른 내용']);
       store.apiKey = 'k';

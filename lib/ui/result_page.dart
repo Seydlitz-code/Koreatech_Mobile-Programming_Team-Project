@@ -20,6 +20,7 @@ class ResultPage extends StatefulWidget {
     this.cachedAt,
     this.onDone,
     this.onCompare,
+    this.onQuiz,
   }) : assert(run != null || initial != null);
 
   final String question;
@@ -34,6 +35,9 @@ class ResultPage extends StatefulWidget {
 
   /// 같은 질문을 일반 RAG로 돌려 비교하는 화면을 연다. 없으면 버튼을 숨긴다.
   final void Function(KnowledgeStructure)? onCompare;
+
+  /// 결과의 근거 확인된 개념으로 퀴즈를 연다. 없으면 버튼을 숨긴다.
+  final void Function(KnowledgeStructure)? onQuiz;
   final StructureView Function(KnowledgeStructure) viewBuilder;
 
   @override
@@ -82,6 +86,14 @@ class _ResultPageState extends State<ResultPage> {
       appBar: AppBar(
         title: Text(r?.kind.label ?? '답을 만드는 중'),
         actions: [
+          if (r != null &&
+              widget.onQuiz != null &&
+              r.nodes.any((n) => n.quoteVerified == true))
+            IconButton(
+              tooltip: '이 지도로 퀴즈',
+              icon: const Icon(Icons.quiz_outlined),
+              onPressed: () => widget.onQuiz!(r),
+            ),
           if (r != null && widget.onCompare != null)
             IconButton(
               tooltip: '일반 RAG와 비교',
@@ -133,7 +145,8 @@ class _CachedBanner extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '${at.month}월 ${at.day}일에 같은 질문으로 만든 결과입니다.',
+                '${at.month}월 ${at.day}일에 같은 질문으로 만든 결과입니다. '
+                '점검 표시가 바뀌었다면 새로 만들어 보세요.',
                 style: TextStyle(
                   color: scheme.onSecondaryContainer,
                   fontSize: 13,
@@ -197,7 +210,14 @@ class _ProgressView extends StatelessWidget {
               Stage.design when plan != null => plan.kind.label,
               Stage.queries when plan != null => plan.queries.join(' · '),
               Stage.retrieve when progress.found != null =>
-                '관련 원문 ${progress.found}곳 찾음',
+                '후보 ${progress.found}곳 찾음',
+              Stage.rerank when progress.rerank != null => switch (progress
+                  .rerank!) {
+                RerankOutcome.selected =>
+                  '${progress.found}곳 중 ${progress.kept}곳 선별',
+                RerankOutcome.skipped => '후보가 적어 모두 사용(${progress.kept}곳)',
+                RerankOutcome.failed => '선별 생략 · 검색 점수 순 ${progress.kept}곳 사용',
+              },
               _ => null,
             },
           ),

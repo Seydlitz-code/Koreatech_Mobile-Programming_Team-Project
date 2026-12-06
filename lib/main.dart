@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'db.dart';
+import 'handbook_seeder.dart';
 import 'library.dart';
 import 'search.dart';
 import 'store.dart';
@@ -23,13 +25,20 @@ Future<void> main() async {
     appDb,
     storageDir: Directory(p.join(docsDir.path, 'pdfs')),
   );
+  final store = AppStore(appDb);
 
   runApp(
     PdfSearchApp(
       appDb: appDb,
       library: library,
       engine: SearchEngine(appDb),
-      store: AppStore(appDb),
+      store: store,
+      // 함께 들어 있는 대학요람은 첫 화면이 뜬 뒤 뒤에서 색인한다.
+      seeder: HandbookSeeder(
+        library: library,
+        store: store,
+        load: rootBundle.load,
+      ),
     ),
   );
 }
@@ -41,12 +50,14 @@ class PdfSearchApp extends StatelessWidget {
     required this.library,
     required this.engine,
     required this.store,
+    this.seeder,
   });
 
   final AppDb appDb;
   final PdfLibrary library;
   final SearchEngine engine;
   final AppStore store;
+  final HandbookSeeder? seeder;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +71,7 @@ class PdfSearchApp extends StatelessWidget {
         library: library,
         engine: engine,
         store: store,
+        seeder: seeder,
       ),
     );
   }

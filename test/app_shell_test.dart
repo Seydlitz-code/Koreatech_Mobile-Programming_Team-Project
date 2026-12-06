@@ -1,14 +1,19 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf_search_app/ai/claude_client.dart';
 import 'package:pdf_search_app/ai/provider.dart';
 import 'package:pdf_search_app/db.dart';
+import 'package:pdf_search_app/handbook_seeder.dart';
+import 'package:pdf_search_app/indexer.dart';
 import 'package:pdf_search_app/library.dart';
 import 'package:pdf_search_app/search.dart';
 import 'package:pdf_search_app/store.dart';
 import 'package:pdf_search_app/ui/app_shell.dart';
+import 'package:pdf_search_app/ui/common.dart';
 
 /// 계획 → 구조 순서로 정해 둔 JSON을 돌려준다.
 class FakeModel implements JsonModel {
@@ -24,6 +29,47 @@ class FakeModel implements JsonModel {
     required String effort,
     bool fast = false,
   }) async => replies[calls++];
+}
+
+/// 파일을 건드리지 않고 한 권을 넣는 흉내만 낸다. [finish]를 끝내야 색인이 끝난다.
+class FakeSeeder extends HandbookSeeder {
+  FakeSeeder(this.appDb, PdfLibrary library, AppStore store)
+    : super(
+        library: library,
+        store: store,
+        load: (_) async => ByteData(0),
+        handbooks: const [BundledHandbook(2026)],
+      );
+
+  final AppDb appDb;
+  final finish = Completer<void>();
+  var seeded = false;
+
+  @override
+  List<BundledHandbook> pending() => seeded ? const [] : handbooks;
+
+  @override
+  List<BundledHandbook> deleted() => const [];
+
+  @override
+  Future<int> run({
+    void Function(BundledHandbook handbook, int index, int count)? onStart,
+    ProgressCallback? onProgress,
+  }) async {
+    final h = handbooks.single;
+    onStart?.call(h, 1, 1);
+    appDb.db.execute(
+      'INSERT INTO document '
+      '(title, file_path, file_hash, page_count, indexed_pages, folder_id) '
+      "VALUES (?, '/x/h.pdf', 'h', 10, 4, ?)",
+      [h.title, library.builtIn(FolderKind.handbook).id],
+    );
+    onProgress?.call(4, 10);
+    await finish.future;
+    appDb.db.execute('UPDATE document SET indexed_pages = 10');
+    seeded = true;
+    return 1;
+  }
 }
 
 Map<String, Object?> n(
@@ -85,12 +131,13 @@ void main() {
   });
   tearDown(() => appDb.db.dispose());
 
-  Widget app() => MaterialApp(
+  Widget app({HandbookSeeder? seeder}) => MaterialApp(
     home: AppShell(
       appDb: appDb,
       library: PdfLibrary(appDb, storageDir: Directory.systemTemp),
       engine: SearchEngine(appDb),
       store: store,
+      seeder: seeder,
       modelFor: (provider, _) {
         usedProvider = provider;
         return model!;
@@ -101,11 +148,19 @@ void main() {
     ),
   );
 
-  int addDoc(String title, List<String> pages, {int? indexed}) {
+  int addDoc(String title, List<String> pages, {int? indexed, int? folder}) {
     appDb.db.execute(
-      'INSERT INTO document (title, file_path, file_hash, page_count, indexed_pages) '
-      'VALUES (?, ?, ?, ?, ?)',
-      [title, '/x/$title.pdf', title, pages.length, indexed ?? pages.length],
+      'INSERT INTO document '
+      '(title, file_path, file_hash, page_count, indexed_pages, folder_id) '
+      'VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        title,
+        '/x/$title.pdf',
+        title,
+        pages.length,
+        indexed ?? pages.length,
+        folder,
+      ],
     );
     final id = appDb.db.lastInsertRowId;
     for (var i = 0; i < pages.length; i++) {
@@ -116,6 +171,29 @@ void main() {
     }
     return id;
   }
+
+  /// 대학요람 폴더의 id.
+  int handbook() =>
+      appDb.db
+              .select("SELECT id FROM folder WHERE kind = 'handbook'")
+              .single['id']
+          as int;
+
+  /// 강의명 폴더를 만든다.
+  int addFolder(String name) {
+    appDb.db.execute("INSERT INTO folder (name, kind) VALUES (?, 'course')", [
+      name,
+    ]);
+    return appDb.db.lastInsertRowId;
+  }
+
+  String folderOf(String title) =>
+      appDb.db.select(
+            'SELECT f.name FROM document d JOIN folder f ON f.id = d.folder_id '
+            'WHERE d.title = ?',
+            [title],
+          ).single['name']
+          as String;
 
   Future<void> goTo(WidgetTester tester, String tab) async {
     await tester.tap(
@@ -457,6 +535,495 @@ void main() {
 
       expect(find.textContaining('등록된 문서가 없습니다.'), findsOneWidget);
       expect(find.text('PDF 추가'), findsOneWidget);
+    });
+
+    Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
+    Finder tile(String label) => find.widgetWithText(ListTile, label);
+
+    void narrow(WidgetTester tester) {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    /// 자료함에서 [새 폴더] 칩으로 폴더를 만든다.
+    Future<void> createFolder(WidgetTester tester, String name) async {
+      await tester.ensureVisible(find.widgetWithText(ActionChip, '새 폴더'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ActionChip, '새 폴더'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('folderName')), name);
+      await tester.tap(find.widgetWithText(FilledButton, '만들기'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('자료함은 폴더별로 묶어 보여 주고 칩으로 한 폴더만 본다', (tester) async {
+      addDoc('2026학년도 대학요람', ['가'], folder: handbook());
+      addDoc('2025학년도 대학요람', ['가'], folder: handbook());
+      addDoc('머신러닝 3주차', ['가']);
+      addDoc('액티비티 생명주기', ['가'], folder: addFolder('모바일프로그래밍'));
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+
+      expect(chip('전체 4'), findsOneWidget);
+      expect(chip('대학요람 2'), findsOneWidget);
+      expect(chip('강의 자료 1'), findsOneWidget);
+      expect(chip('모바일프로그래밍 1'), findsOneWidget);
+      expect(find.text('대학요람 2개'), findsOneWidget);
+      expect(find.text('강의 자료 1개'), findsOneWidget);
+      expect(find.text('모바일프로그래밍 1개'), findsOneWidget);
+
+      await tester.tap(chip('대학요람 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('2026학년도 대학요람'), findsOneWidget);
+      expect(find.text('2025학년도 대학요람'), findsOneWidget);
+      expect(find.text('머신러닝 3주차'), findsNothing);
+      expect(find.text('액티비티 생명주기'), findsNothing);
+      // 기본 폴더에는 폴더 메뉴가 없다.
+      expect(find.byTooltip('폴더 메뉴'), findsNothing);
+
+      await tester.tap(chip('모바일프로그래밍 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('액티비티 생명주기'), findsOneWidget);
+      expect(find.text('2026학년도 대학요람'), findsNothing);
+      expect(find.byTooltip('폴더 메뉴'), findsOneWidget);
+    });
+
+    testWidgets('빈 폴더는 안내와 추가 버튼을 보여 준다', (tester) async {
+      addDoc('머신러닝 3주차', ['가']);
+      addFolder('자료구조');
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+
+      await tester.tap(chip('대학요람 0'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("'대학요람' 폴더에 자료가 없습니다."), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'PDF 추가'), findsOneWidget);
+
+      await tester.tap(chip('자료구조 0'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("'자료구조' 폴더에 자료가 없습니다."), findsOneWidget);
+      expect(find.text('PDF 추가'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'PDF 추가'), findsOneWidget);
+    });
+
+    testWidgets('강의명으로 새 폴더를 만들면 칩이 생기고 그 폴더를 보여 준다', (tester) async {
+      addDoc('머신러닝 3주차', ['가']);
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+
+      await createFolder(tester, ' 모바일프로그래밍 ');
+
+      expect(chip('모바일프로그래밍 0'), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(chip('모바일프로그래밍 0')).selected, isTrue);
+      expect(find.text('모바일프로그래밍 0개'), findsOneWidget);
+      expect(find.textContaining("'모바일프로그래밍' 폴더에 자료가 없습니다."), findsOneWidget);
+      expect(
+        appDb.db
+            .select("SELECT name FROM folder WHERE kind = 'course'")
+            .single['name'],
+        '모바일프로그래밍',
+      );
+    });
+
+    testWidgets('빈 이름이나 이미 있는 이름으로는 폴더를 만들 수 없다', (tester) async {
+      addFolder('모바일 프로그래밍');
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+
+      await createFolder(tester, '');
+      expect(find.text('폴더 이름을 입력해 주세요.'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('folderName')), '모바일프로그래밍');
+      await tester.pump();
+      expect(find.text('폴더 이름을 입력해 주세요.'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, '만들기'));
+      await tester.pumpAndSettle();
+      expect(find.text('같은 이름의 폴더가 이미 있습니다.'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('folderName')), '강의 자료');
+      await tester.tap(find.widgetWithText(FilledButton, '만들기'));
+      await tester.pumpAndSettle();
+      expect(find.text('같은 이름의 폴더가 이미 있습니다.'), findsOneWidget);
+
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+      expect(appDb.db.select('SELECT * FROM folder').length, 3);
+    });
+
+    testWidgets('문서 메뉴의 폴더 이동으로 만든 폴더에 옮긴다', (tester) async {
+      addDoc('액티비티 생명주기', ['가']);
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+      await createFolder(tester, '모바일프로그래밍');
+      await tester.tap(chip('전체 1'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('더보기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('폴더 이동'));
+      await tester.pumpAndSettle();
+
+      // 모든 폴더가 나오고 지금 폴더는 고를 수 없다.
+      expect(find.text('어느 폴더로 옮길까요?'), findsOneWidget);
+      expect(tile('대학요람'), findsOneWidget);
+      expect(tester.widget<ListTile>(tile('강의 자료')).enabled, isFalse);
+      expect(tile('새 폴더 만들기'), findsOneWidget);
+      await tester.tap(tile('모바일프로그래밍'));
+      await tester.pumpAndSettle();
+
+      expect(folderOf('액티비티 생명주기'), '모바일프로그래밍');
+      expect(chip('모바일프로그래밍 1'), findsOneWidget);
+      expect(chip('강의 자료 0'), findsOneWidget);
+      expect(find.text('모바일프로그래밍 1개'), findsOneWidget);
+    });
+
+    testWidgets('폴더 이동에서 새 폴더를 만들어 바로 옮긴다', (tester) async {
+      addDoc('트리와 그래프', ['가']);
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+
+      await tester.tap(find.byTooltip('더보기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('폴더 이동'));
+      await tester.pumpAndSettle();
+      await tester.tap(tile('새 폴더 만들기'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('folderName')), '자료구조');
+      await tester.tap(find.widgetWithText(FilledButton, '만들기'));
+      await tester.pumpAndSettle();
+
+      expect(folderOf('트리와 그래프'), '자료구조');
+      expect(chip('자료구조 1'), findsOneWidget);
+    });
+
+    testWidgets('만든 폴더의 이름을 바꾼다', (tester) async {
+      addDoc('트리와 그래프', ['가'], folder: addFolder('자료구조'));
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+
+      await tester.tap(find.byTooltip('폴더 메뉴'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('이름 바꾸기'));
+      await tester.pumpAndSettle();
+      expect(find.text('폴더 이름 바꾸기'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('folderName')))
+            .controller!
+            .text,
+        '자료구조',
+      );
+      await tester.enterText(find.byKey(const Key('folderName')), '자료구조론');
+      await tester.tap(find.widgetWithText(FilledButton, '바꾸기'));
+      await tester.pumpAndSettle();
+
+      expect(chip('자료구조론 1'), findsOneWidget);
+      expect(find.text('자료구조론 1개'), findsOneWidget);
+      expect(folderOf('트리와 그래프'), '자료구조론');
+    });
+
+    testWidgets('만든 폴더를 지우면 자료는 강의 자료로 옮겨진다', (tester) async {
+      addDoc('트리와 그래프', ['가'], folder: addFolder('자료구조'));
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+      await tester.tap(chip('자료구조 1'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('폴더 메뉴'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('폴더 삭제'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("자료 1개는 지우지 않고 '강의 자료' 폴더로"), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '폴더 삭제'));
+      await tester.pumpAndSettle();
+
+      // 보고 있던 폴더가 없어졌으니 전체로 돌아간다.
+      expect(chip('자료구조 1'), findsNothing);
+      expect(tester.widget<ChoiceChip>(chip('전체 1')).selected, isTrue);
+      expect(chip('강의 자료 1'), findsOneWidget);
+      expect(find.text('트리와 그래프'), findsOneWidget);
+      expect(folderOf('트리와 그래프'), '강의 자료');
+    });
+
+    testWidgets('문서 메뉴에서 삭제한다', (tester) async {
+      addDoc('학사안내', ['가']);
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+
+      await tester.tap(find.byTooltip('더보기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '삭제'));
+      await tester.pumpAndSettle();
+
+      expect(appDb.db.select('SELECT * FROM document'), isEmpty);
+      expect(find.textContaining('등록된 문서가 없습니다.'), findsOneWidget);
+    });
+
+    testWidgets('전체를 보다가 PDF를 추가하면 넣을 폴더를 묻는다', (tester) async {
+      addDoc('학사안내', ['가']);
+      addFolder('자료구조');
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+
+      await tester.tap(find.text('PDF 추가'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('어느 폴더에 추가할까요?'), findsOneWidget);
+      expect(tile('대학요람'), findsOneWidget);
+      expect(tile('강의 자료'), findsOneWidget);
+      expect(tile('자료구조'), findsOneWidget);
+      expect(tile('새 폴더 만들기'), findsOneWidget);
+    });
+
+    testWidgets('기본 대학요람을 넣는 동안 진행 상황을 보여 주고 추가를 막는다', (tester) async {
+      final seeder = FakeSeeder(
+        appDb,
+        PdfLibrary(appDb, storageDir: Directory.systemTemp),
+        store,
+      );
+      await tester.pumpWidget(app(seeder: seeder));
+      await goTo(tester, '자료함');
+
+      expect(
+        find.textContaining("'2026학년도 대학요람' 색인 중 (4/10쪽)"),
+        findsOneWidget,
+      );
+      expect(find.textContaining('(1/1권)'), findsOneWidget);
+      expect(chip('대학요람 1'), findsOneWidget);
+      expect(find.text('색인 미완료 4/10쪽'), findsOneWidget);
+      expect(
+        tester
+            .widget<FloatingActionButton>(find.byType(FloatingActionButton))
+            .onPressed,
+        isNull,
+      );
+
+      seeder.finish.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(IndexProgress), findsNothing);
+      expect(find.text('10쪽'), findsOneWidget);
+      expect(
+        tester
+            .widget<FloatingActionButton>(find.byType(FloatingActionButton))
+            .onPressed,
+        isNotNull,
+      );
+    });
+
+    testWidgets('검색 범위를 폴더 칩으로 좁힌다. 만든 폴더도 고를 수 있다', (tester) async {
+      addDoc('2026학년도 대학요람', ['졸업 이수 학점은 130학점'], folder: handbook());
+      addDoc('머신러닝 3주차', ['이 과목의 졸업 이수 학점 반영']);
+      addDoc('액티비티 생명주기', ['졸업 이수 학점과 무관'], folder: addFolder('모바일프로그래밍'));
+      await tester.pumpWidget(app());
+      await search(tester, '졸업 이수 학점');
+
+      expect(find.text('검색 결과 3건'), findsOneWidget);
+
+      await tester.tap(chip('대학요람'));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      expect(find.text('2026학년도 대학요람'), findsOneWidget);
+      expect(find.text('머신러닝 3주차'), findsNothing);
+
+      await tester.tap(chip('강의 자료'));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      expect(find.text('머신러닝 3주차'), findsOneWidget);
+
+      await tester.tap(chip('모바일프로그래밍'));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      expect(find.text('액티비티 생명주기'), findsOneWidget);
+      expect(find.text('머신러닝 3주차'), findsNothing);
+
+      // 그 폴더의 파일만 고를 수 있다.
+      await tester.tap(find.byKey(const Key('fileFilter')));
+      await tester.pumpAndSettle();
+      expect(tile('액티비티 생명주기'), findsOneWidget);
+      expect(tile('머신러닝 3주차'), findsNothing);
+      await tester.tap(tile('액티비티 생명주기'));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+
+      await tester.tap(chip('전체'));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget); // 고른 파일은 그대로
+    });
+
+    testWidgets('자료함에서 만든 폴더가 검색 칩에 생기고, 지우면 전체로 돌아간다', (tester) async {
+      addDoc('액티비티 생명주기', ['졸업 이수 학점과 무관']);
+      addDoc('머신러닝 3주차', ['이 과목의 졸업 이수 학점 반영']);
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+      await createFolder(tester, '모바일프로그래밍');
+      await tester.tap(chip('전체 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('더보기').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('폴더 이동'));
+      await tester.pumpAndSettle();
+      await tester.tap(tile('모바일프로그래밍'));
+      await tester.pumpAndSettle();
+      final moved = appDb.db
+          .select(
+            'SELECT d.title FROM document d JOIN folder f ON f.id = d.folder_id '
+            "WHERE f.kind = 'course'",
+          )
+          .single['title'];
+
+      await search(tester, '졸업 이수 학점');
+      // 검색 탭의 칩에는 문서 수가 붙지 않는다.
+      await tester.tap(chip('모바일프로그래밍').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      expect(find.text('$moved'), findsOneWidget);
+
+      // 폴더를 지우면 검색 범위가 전체로 돌아간다.
+      await goTo(tester, '자료함');
+      await tester.tap(chip('모바일프로그래밍 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('폴더 메뉴'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('폴더 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '폴더 삭제'));
+      await tester.pumpAndSettle();
+      await goTo(tester, '검색');
+
+      expect(chip('모바일프로그래밍'), findsNothing);
+      expect(find.text('검색 결과 2건'), findsOneWidget);
+    });
+
+    testWidgets('검색할 파일을 고르면 그 파일에서만 찾는다', (tester) async {
+      addDoc('2025학년도 대학요람', ['졸업 이수 학점은 130학점'], folder: handbook());
+      addDoc('2026학년도 대학요람', ['졸업 이수 학점은 134학점'], folder: handbook());
+      addDoc('머신러닝 3주차', ['이 과목의 졸업 이수 학점 반영']);
+      await tester.pumpWidget(app());
+      await search(tester, '졸업 이수 학점');
+      final fileChip = find.byKey(const Key('fileFilter'));
+
+      expect(
+        find.descendant(of: fileChip, matching: find.text('모든 파일')),
+        findsOneWidget,
+      );
+
+      // 고른 폴더의 파일만 목록에 나온다.
+      await tester.tap(chip('대학요람'));
+      await tester.pumpAndSettle();
+      await tester.tap(fileChip);
+      await tester.pumpAndSettle();
+      expect(tile('모든 파일'), findsOneWidget);
+      expect(tile('2025학년도 대학요람'), findsOneWidget);
+      expect(tile('2026학년도 대학요람'), findsOneWidget);
+      expect(tile('머신러닝 3주차'), findsNothing);
+
+      await tester.tap(tile('2025학년도 대학요람'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: fileChip, matching: find.text('2025학년도 대학요람')),
+        findsOneWidget,
+      );
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      expect(find.textContaining('130학점', findRichText: true), findsOneWidget);
+      expect(find.textContaining('134학점', findRichText: true), findsNothing);
+
+      // 그 파일이 없는 폴더로 바꾸면 모든 파일로 돌아간다.
+      await tester.tap(chip('강의 자료'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: fileChip, matching: find.text('모든 파일')),
+        findsOneWidget,
+      );
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      expect(find.text('머신러닝 3주차'), findsOneWidget);
+
+      // 다시 고른 뒤 "모든 파일"로 되돌린다.
+      await tester.tap(chip('전체'));
+      await tester.pumpAndSettle();
+      await tester.tap(fileChip);
+      await tester.pumpAndSettle();
+      await tester.tap(tile('2026학년도 대학요람'));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      await tester.tap(fileChip);
+      await tester.pumpAndSettle();
+      await tester.tap(tile('모든 파일'));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 3건'), findsOneWidget);
+    });
+
+    testWidgets('고른 범위에 결과가 없으면 범위를 알려 준다', (tester) async {
+      addDoc('머신러닝 3주차', ['졸업 이수 학점']);
+      await tester.pumpWidget(app());
+      await search(tester, '졸업 이수 학점');
+
+      await tester.tap(chip('대학요람'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('고른 범위에'), findsOneWidget);
+    });
+
+    testWidgets('좁은 화면(320dp)에서 폴더가 많아도 자료함과 검색이 넘치지 않는다', (tester) async {
+      narrow(tester);
+      const long = '2026학년도 한국기술교육대학교 대학요람 전체 통합본 최종 수정판';
+      const longFolder = '아주 긴 강의 이름을 가진 폴더 캡스톤디자인 종합설계 2';
+      addDoc(long, ['졸업 이수 학점은 130학점'], folder: handbook());
+      addDoc('머신러닝 3주차', ['졸업 이수 학점'], indexed: 0);
+      for (var i = 1; i <= 12; i++) {
+        addFolder('전공과목 $i');
+      }
+      addDoc('긴 폴더의 자료', ['졸업 이수 학점 안내'], folder: addFolder(longFolder));
+      await tester.pumpWidget(app());
+
+      await goTo(tester, '자료함');
+      expect(tester.takeException(), isNull);
+
+      // 칩 줄 끝의 폴더와 [새 폴더]까지 밀어서 누를 수 있다.
+      await tester.ensureVisible(chip('$longFolder 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(chip('$longFolder 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('긴 폴더의 자료'), findsOneWidget);
+      expect(find.byTooltip('폴더 메뉴'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.widgetWithText(ActionChip, '새 폴더'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(ActionChip, '새 폴더').hitTestable(),
+        findsOneWidget,
+      );
+
+      // 폴더 고르기 시트도 넘치지 않는다.
+      await tester.tap(find.byTooltip('더보기').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('폴더 이동'));
+      await tester.pumpAndSettle();
+      expect(find.text('어느 폴더로 옮길까요?'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      await search(tester, '졸업 이수 학점');
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(chip(longFolder));
+      await tester.pumpAndSettle();
+      await tester.tap(chip(longFolder));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      await tester.ensureVisible(chip('대학요람'));
+      await tester.pumpAndSettle();
+      await tester.tap(chip('대학요람'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fileFilter')));
+      await tester.pumpAndSettle();
+      await tester.tap(tile(long));
+      await tester.pumpAndSettle();
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('검색하면 문서와 쪽 번호가 있는 결과를 보여 준다', (tester) async {

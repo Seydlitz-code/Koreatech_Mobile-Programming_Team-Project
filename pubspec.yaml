@@ -27,3 +27,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/handbook/   # 2021~2026학년도 대학요람(첫 실행 때 자료함에 넣는다)

@@ -223,6 +223,10 @@ class AppStore {
   String? get apiKey => keyFor(provider);
   set apiKey(String? v) => setKey(provider, v);
 
+  /// 다른 서비스가 쓰는 설정 값(예: 기본 대학요람을 넣었는지).
+  String? setting(String key) => _get(key);
+  void setSetting(String key, String? value) => _set(key, value);
+
   String? _get(String key) {
     final rows = _appDb.db.select('SELECT value FROM setting WHERE key = ?', [
       key,

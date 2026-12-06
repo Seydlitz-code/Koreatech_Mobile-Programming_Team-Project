@@ -27,6 +27,16 @@
 
 AI는 [홈 → 설정]에서 Anthropic(Claude) 또는 OpenAI(GPT) 중 하나를 고르고 그 회사의 API 키를 입력합니다. [적용하기]를 누르면 모델 목록 조회(과금 없음)로 키가 맞는지 확인한 뒤에만 저장하고, 이후 질문은 그 제공자로 처리합니다. 키는 기기 안 SQLite에만 저장하고 저장소에는 넣지 않습니다. 키가 없어도 [검색] 탭의 키워드 검색은 동작합니다.
 
+## 자료함 폴더와 기본 대학요람
+
+- 자료함의 문서는 폴더 하나에 들어감(`folder` 테이블, `document.folder_id`). 기본 폴더 **대학요람**·**강의 자료**는 이름을 바꾸거나 지울 수 없고, 폴더를 정하지 않은 문서와 기존 문서는 강의 자료에 들어감
+- **강의명 폴더**: 자료함 칩 줄 끝의 [새 폴더]로 강의명 폴더를 만듦(예: 모바일프로그래밍). 빈 이름, 30자 초과, 띄어쓰기·대소문자만 다른 같은 이름은 만들 수 없음. 폴더 제목 옆 ⋯ 메뉴에서 이름 바꾸기·폴더 삭제(들어 있던 자료는 지우지 않고 강의 자료로 옮김)
+- 칩(전체 + 모든 폴더, 문서 수 표시, 옆으로 밀기)으로 골라 보고, [PDF 추가]는 보고 있는 폴더에 넣음(전체를 보고 있으면 폴더를 물음). 문서의 ⋮ 메뉴 [폴더 이동]에서 폴더를 고르거나 새로 만들어 옮김
+- 2021~2026학년도 대학요람 6권(`assets/handbook/`, 약 49MB)이 앱에 들어 있음. 첫 실행 때 `HandbookSeeder`(`lib/handbook_seeder.dart`)가 뒤에서 한 권씩 대학요람 폴더에 넣고 색인하며, 자료함에 진행 상황이 보임(그동안 PDF 추가·삭제는 잠김)
+  - 넣은 요람은 설정(`seeded_handbooks`)에 적어 두어 다시 넣지 않음. 사용자가 지운 요람도 다시 넣지 않고, 자료함의 [기본 대학요람 다시 받기]로만 되살림
+  - 색인 도중 앱이 꺼지면 다음 실행에서 이어서 색인
+- 검색 탭은 검색창 아래에서 폴더(전체 + 모든 폴더)와 파일(모든 파일 또는 한 권)을 골라 범위를 좁힘. 조건은 SQL에서 걸러 결과 수 제한이 정확함(`SearchEngine.search(query, docId:, folderId:)`)
+
 ## 현재 상태
 
 | 항목 | 상태 |
@@ -44,10 +54,11 @@ AI는 [홈 → 설정]에서 Anthropic(Claude) 또는 OpenAI(GPT) 중 하나를 
 
 | 파일 | 역할 |
 |---|---|
-| `lib/db.dart` | SQLite 테이블(`document`, `chunk`, FTS5 색인 `chunk_fts`) 정의, 공백 제거 함수 `compact()` |
+| `lib/db.dart` | SQLite 테이블(`folder`, `document`, `chunk`, FTS5 색인 `chunk_fts`) 정의와 옛 DB 옮기기, 자료함 폴더 `DocFolder`, 공백 제거 함수 `compact()` |
 | `lib/indexer.dart` | PDF를 페이지별로 읽어 400자 단위로 잘라 DB에 저장. 중단 후 이어서 처리 가능 |
 | `lib/search.dart` | 검색어를 토큰으로 나눠 FTS5/LIKE로 후보 조회, 점수 계산, 미리보기 생성 |
-| `lib/library.dart` | PDF 가져오기(앱 폴더로 복사 + 색인), 문서 목록, 삭제 |
+| `lib/library.dart` | PDF 가져오기(앱 폴더로 복사 + 색인), 문서 목록·삭제, 폴더 만들기·이름 바꾸기·삭제·문서 이동 |
+| `lib/handbook_seeder.dart` | 앱에 들어 있는 대학요람을 처음 한 번 대학요람 폴더에 넣음 |
 | `lib/main.dart` | 초기화(pdfrx, DB) 후 앱 실행 |
 | `lib/store.dart` | 설정(API 키), 자기 점검·복습 일정, 퀴즈 문제·답안, 저장된 지도, 이수 내역 테이블 |
 | `lib/ai/structure.dart` | 지식 구조 모델과 structured outputs용 JSON 스키마 |
@@ -64,8 +75,8 @@ AI는 [홈 → 설정]에서 Anthropic(Claude) 또는 OpenAI(GPT) 중 하나를 
 | `lib/ui/check_tab.dart` | 점검 탭: 오늘 복습할 개념, 자료별 이해도, 퀴즈 시작 |
 | `lib/ui/quiz_page.dart` | 퀴즈 진행(문제 준비 단계, 풀이, 근거 확인, 결과) |
 | `lib/ui/settings_page.dart`, `courses_page.dart` | API 키, 내 이수 내역(성적·학기·학점·이수구분) 입력 |
-| `lib/ui/search_tab.dart` | 검색 탭: 검색창, 검색 결과 카드 |
-| `lib/ui/document_tab.dart` | 자료함 탭: 문서 목록, 이어서 색인, 삭제 |
+| `lib/ui/search_tab.dart` | 검색 탭: 검색창, 폴더·파일 범위 고르기, 검색 결과 카드 |
+| `lib/ui/document_tab.dart` | 자료함 탭: 폴더별 문서 목록, 폴더 만들기·이름 바꾸기·삭제, 문서 추가·이어서 색인·폴더 이동·삭제 |
 | `lib/ui/theme.dart` | 앱 테마: 색 역할(코발트 인디고), 글자 6단계, 부품 모양, 이해도 색(`StudyColors`) |
 | `lib/ui/common.dart` | 같이 쓰는 위젯(제목, 묶음 카드, 알약, 근거 블록, 단계 표시, 분할 진행 막대, 오류 카드) |
 | `lib/ui/viewer_page.dart` | PDF 뷰어: 검색 결과의 쪽으로 이동, 검색어 강조 |

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../db.dart';
 import '../library.dart';
 import '../search.dart';
 import 'common.dart';
@@ -12,11 +13,15 @@ class SearchTab extends StatefulWidget {
   const SearchTab({
     super.key,
     required this.docs,
+    required this.folders,
     required this.engine,
     required this.onOpen,
   });
 
   final List<PdfDoc> docs;
+
+  /// 자료함의 모든 폴더(범위 고르기 칩).
+  final List<DocFolder> folders;
   final SearchEngine engine;
   final void Function(PdfDoc doc, int page, List<String> terms) onOpen;
 
@@ -29,16 +34,94 @@ class _SearchTabState extends State<SearchTab> {
   Timer? _debounce;
   List<SearchHit> _hits = const [];
 
+  /// 찾을 폴더의 id. null이면 전체.
+  int? _folderId;
+
+  DocFolder? get _folder =>
+      widget.folders.where((f) => f.id == _folderId).firstOrNull;
+
+  /// 찾을 파일. null이면 고른 폴더의 모든 파일.
+  int? _docId;
+
+  /// 고른 폴더에 들어 있는 문서(파일 고르기 목록).
+  List<PdfDoc> get _folderDocs => [
+    for (final d in widget.docs)
+      if (_folderId == null || d.folderId == _folderId) d,
+  ];
+
   @override
   void didUpdateWidget(SearchTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 문서가 추가·삭제·색인되면 결과도 다시 계산한다.
-    if (!identical(oldWidget.docs, widget.docs)) _hits = _search();
+    // 문서나 폴더가 추가·삭제·이동·색인되면 결과도 다시 계산한다.
+    if (!identical(oldWidget.docs, widget.docs) ||
+        !identical(oldWidget.folders, widget.folders)) {
+      // 고른 폴더가 지워졌으면 전체로, 고른 파일이 지워졌거나 다른 폴더로 갔으면 모든 파일로 되돌린다.
+      if (_folder == null) _folderId = null;
+      if (!_folderDocs.any((d) => d.id == _docId)) _docId = null;
+      _hits = _search();
+    }
   }
 
   List<SearchHit> _search() {
     final q = _query.text.trim();
-    return q.isEmpty ? const [] : widget.engine.search(q);
+    return q.isEmpty
+        ? const []
+        : widget.engine.search(q, docId: _docId, folderId: _folderId);
+  }
+
+  void _selectFolder(DocFolder? folder) {
+    setState(() {
+      _folderId = folder?.id;
+      if (!_folderDocs.any((d) => d.id == _docId)) _docId = null;
+      _hits = _search();
+    });
+  }
+
+  Future<void> _pickFile() async {
+    final docs = _folderDocs;
+    final folderNames = {for (final f in widget.folders) f.id: f.name};
+    // 고른 값을 감싸서 "모든 파일"(null)과 그냥 닫기를 구분한다.
+    final picked = await showModalBottomSheet<({int? docId})>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.folder_copy_outlined),
+                title: const Text('모든 파일'),
+                subtitle: Text('${_folder?.name ?? '전체'} · ${docs.length}개'),
+                selected: _docId == null,
+                onTap: () => Navigator.pop(context, (docId: null)),
+              ),
+              for (final d in docs)
+                ListTile(
+                  leading: const Icon(Icons.picture_as_pdf_outlined),
+                  title: Text(
+                    d.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(folderNames[d.folderId] ?? ''),
+                  selected: _docId == d.id,
+                  onTap: () => Navigator.pop(context, (docId: d.id)),
+                ),
+              const SizedBox(height: AppSpace.sm),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _docId = picked.docId;
+      _hits = _search();
+    });
   }
 
   @override
@@ -90,11 +173,45 @@ class _SearchTabState extends State<SearchTab> {
           onChanged: _onQueryChanged,
           onSubmitted: (_) => _runSearch(),
         ),
+        if (widget.docs.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.md),
+          FolderChips(
+            folders: widget.folders,
+            selected: _folderId,
+            onSelected: _selectFolder,
+          ),
+          const SizedBox(height: AppSpace.xs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              key: const Key('fileFilter'),
+              tooltip: '검색할 파일 고르기',
+              avatar: const Icon(Icons.description_outlined, size: 18),
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      _selectedTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down, size: 18),
+                ],
+              ),
+              onPressed: _pickFile,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpace.xl),
         ..._buildResults(),
       ],
     );
   }
+
+  String get _selectedTitle =>
+      widget.docs.where((d) => d.id == _docId).firstOrNull?.title ?? '모든 파일';
 
   List<Widget> _buildResults() {
     final q = _query.text.trim();
@@ -108,8 +225,14 @@ class _SearchTabState extends State<SearchTab> {
     }
     if (q.isEmpty) return const [];
     if (_hits.isEmpty) {
+      final scoped = _folderId != null || _docId != null;
       return [
-        EmptyState(icon: Icons.search_off, message: "'$q'와(과) 일치하는 페이지가 없어요."),
+        EmptyState(
+          icon: Icons.search_off,
+          message: scoped
+              ? "고른 범위에 '$q'와(과) 일치하는 페이지가 없어요."
+              : "'$q'와(과) 일치하는 페이지가 없어요.",
+        ),
       ];
     }
     final byId = {for (final d in widget.docs) d.id: d};

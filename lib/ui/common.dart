@@ -1,14 +1,81 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../db.dart';
 import 'theme.dart';
 
 /// 진행 중인 색인 작업 표시용.
 class IndexJob {
-  IndexJob(this.title);
+  IndexJob(this.title, {this.note});
   final String title;
+
+  /// 제목 아래 한 줄 설명(예: "기본 대학요람 2/6권").
+  final String? note;
   int done = 0;
   int total = 0;
 }
+
+/// 폴더 고르기 칩: 전체 + 모든 폴더. 폴더가 많으면 옆으로 민다.
+class FolderChips extends StatelessWidget {
+  const FolderChips({
+    super.key,
+    required this.folders,
+    required this.selected,
+    required this.onSelected,
+    this.counts,
+    this.trailing,
+  });
+
+  final List<DocFolder> folders;
+
+  /// 고른 폴더의 id. null이면 전체.
+  final int? selected;
+  final ValueChanged<DocFolder?> onSelected;
+
+  /// 주면 이름 옆에 문서 수를 붙인다(폴더 id → 수, 전체는 합계).
+  final Map<int, int>? counts;
+
+  /// 칩 줄 끝에 붙일 것(예: 새 폴더 칩).
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    String label(DocFolder? f) {
+      final name = f?.name ?? '전체';
+      final c = counts;
+      if (c == null) return name;
+      final n = f == null
+          ? c.values.fold<int>(0, (a, b) => a + b)
+          : (c[f.id] ?? 0);
+      return '$name $n';
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final f in <DocFolder?>[null, ...folders])
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpace.sm),
+              child: ChoiceChip(
+                label: Text(label(f)),
+                selected: selected == f?.id,
+                showCheckmark: false,
+                onSelected: (_) => onSelected(f),
+              ),
+            ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// 폴더 종류별 아이콘.
+IconData folderIcon(DocFolder f) => switch (f.kind) {
+  FolderKind.handbook => Icons.school_outlined,
+  FolderKind.lecture => Icons.menu_book_outlined,
+  FolderKind.course => Icons.folder_outlined,
+};
 
 /// 간격 규칙(4의 배수). 화면 좌우 여백은 [screen].
 abstract final class AppSpace {
@@ -139,6 +206,17 @@ class IndexProgress extends StatelessWidget {
                 ),
             ],
           ),
+          if (job.note != null) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              job.note!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onPrimaryContainer,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpace.md),
           LinearProgressIndicator(
             value: value,

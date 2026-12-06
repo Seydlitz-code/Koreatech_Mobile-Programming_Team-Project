@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:pdf_search_app/db.dart';
 import 'package:pdf_search_app/library.dart';
 
+import 'fake_indexer.dart';
+
 void main() {
   late AppDb appDb;
   late Directory storage;
@@ -70,6 +72,158 @@ void main() {
     await library.remove(library.documents().single);
 
     expect(await file.exists(), isTrue);
+  });
+
+  DocFolder handbook() => library.builtIn(FolderKind.handbook);
+  DocFolder lecture() => library.builtIn(FolderKind.lecture);
+
+  test('문서는 기본으로 강의 자료에 있고 move()로 폴더를 옮긴다', () {
+    insertDoc('/a/x.pdf');
+    final course = library.createFolder('자료구조');
+    expect(library.documents().single.folderId, lecture().id);
+
+    library.move(library.documents().single, handbook());
+    expect(library.documents().single.folderId, handbook().id);
+
+    library.move(library.documents().single, course);
+    expect(library.documents().single.folderId, course.id);
+  });
+
+  group('폴더', () {
+    Matcher throwsFolderError(String part) => throwsA(
+      isA<FolderException>().having(
+        (e) => e.message,
+        'message',
+        contains(part),
+      ),
+    );
+
+    test('기본 폴더가 먼저, 만든 폴더는 만든 순서로 온다', () {
+      library.createFolder('자료구조');
+      library.createFolder(' 모바일프로그래밍 ');
+
+      final folders = library.folders();
+      expect(folders.map((f) => (f.name, f.kind)), [
+        ('대학요람', FolderKind.handbook),
+        ('강의 자료', FolderKind.lecture),
+        ('자료구조', FolderKind.course),
+        ('모바일프로그래밍', FolderKind.course),
+      ]);
+      expect(folders.map((f) => f.isBuiltIn), [true, true, false, false]);
+    });
+
+    test('빈 이름, 너무 긴 이름, 띄어쓰기·대소문자만 다른 이름은 만들 수 없다', () {
+      library.createFolder('Mobile 프로그래밍');
+
+      expect(() => library.createFolder('   '), throwsFolderError('입력'));
+      expect(
+        () => library.createFolder('가' * (PdfLibrary.maxFolderName + 1)),
+        throwsFolderError('자까지'),
+      );
+      expect(
+        () => library.createFolder('mobile프로그래밍'),
+        throwsFolderError('이미'),
+      );
+      expect(() => library.createFolder('강의자료'), throwsFolderError('이미'));
+      expect(() => library.createFolder('대학요람'), throwsFolderError('이미'));
+      expect(library.folders().length, 3);
+      expect(library.folderNameError('자료구조'), isNull);
+      expect(
+        library.createFolder('가' * PdfLibrary.maxFolderName).id,
+        isPositive,
+      );
+    });
+
+    test('이름을 바꾼다. 자기 이름과 겹치는 것은 되고 다른 폴더와는 안 된다', () {
+      final a = library.createFolder('자료구조');
+      library.createFolder('알고리즘');
+
+      expect(library.renameFolder(a, '자료 구조').name, '자료 구조');
+      expect(library.folders()[2].name, '자료 구조');
+      expect(() => library.renameFolder(a, '알고리즘'), throwsFolderError('이미'));
+      expect(() => library.renameFolder(a, ''), throwsFolderError('입력'));
+      expect(library.folders()[2].name, '자료 구조');
+    });
+
+    test('폴더를 지우면 들어 있던 문서는 강의 자료로 옮겨진다', () {
+      final course = library.createFolder('자료구조');
+      insertDoc('/a/x.pdf');
+      insertDoc('/a/y.pdf');
+      for (final d in library.documents()) {
+        library.move(d, d.title == 'x' ? course : handbook());
+      }
+
+      library.deleteFolder(course);
+
+      expect(library.folders().map((f) => f.name), ['대학요람', '강의 자료']);
+      expect(
+        {for (final d in library.documents()) d.title: d.folderId},
+        {'x': lecture().id, 'y': handbook().id},
+      );
+    });
+
+    test('기본 폴더는 이름을 바꾸거나 지울 수 없다', () {
+      for (final f in [handbook(), lecture()]) {
+        expect(() => library.renameFolder(f, '새 이름'), throwsFolderError('기본'));
+        expect(() => library.deleteFolder(f), throwsFolderError('기본'));
+      }
+      expect(library.folders().map((f) => f.name), ['대학요람', '강의 자료']);
+    });
+  });
+
+  group('importPdf', () {
+    late FakeIndexer indexer;
+
+    setUp(() {
+      indexer = FakeIndexer(appDb);
+      library = PdfLibrary(appDb, storageDir: storage, indexer: indexer);
+    });
+
+    test('고른 폴더에 파일 이름을 제목으로 넣는다', () async {
+      final course = library.createFolder('자료구조');
+      await library.importPdf('강의1.pdf', Stream.value('a'.codeUnits));
+      await library.importPdf(
+        '요람.pdf',
+        Stream.value('b'.codeUnits),
+        folderId: handbook().id,
+      );
+      await library.importPdf(
+        '트리.pdf',
+        Stream.value('c'.codeUnits),
+        folderId: course.id,
+      );
+
+      final docs = library.documents();
+      expect(docs.map((d) => (d.title, d.folderId)), [
+        ('트리', course.id),
+        ('요람', handbook().id),
+        ('강의1', lecture().id),
+      ]);
+      expect(docs.every((d) => d.isIndexed), isTrue);
+    });
+
+    test('제목을 주면 파일 이름 대신 쓴다', () async {
+      await library.importPdf(
+        'handbook_2026.pdf',
+        Stream.value('a'.codeUnits),
+        title: '2026학년도 대학요람',
+        folderId: handbook().id,
+      );
+
+      expect(library.documents().single.title, '2026학년도 대학요람');
+    });
+
+    test('같은 파일을 다시 가져오면 문서와 사본은 하나고 고른 폴더로 옮긴다', () async {
+      await library.importPdf('a.pdf', Stream.value('a'.codeUnits));
+      await library.importPdf(
+        'a.pdf',
+        Stream.value('a'.codeUnits),
+        folderId: handbook().id,
+      );
+
+      expect(library.documents().single.folderId, handbook().id);
+      expect(storage.listSync().length, 1);
+    });
   });
 
   test('PDF가 아닌 파일을 가져오면 실패하고 흔적을 남기지 않는다', () async {

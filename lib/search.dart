@@ -28,7 +28,15 @@ class SearchEngine {
 
   /// 자연어 검색. 어순/띄어쓰기가 달라도 찾는다.
   /// 결과는 (문서, 페이지)당 최고 점수 청크 하나만 반환한다.
-  List<SearchHit> search(String query, {int? docId, int limit = 30}) {
+  ///
+  /// [docId]를 주면 그 문서에서만, [folderId]를 주면 그 폴더의 문서에서만 찾는다.
+  /// 둘 다 SQL에서 거르므로 [limit]은 걸러진 결과에 적용된다.
+  List<SearchHit> search(
+    String query, {
+    int? docId,
+    int? folderId,
+    int limit = 30,
+  }) {
     final rawTokens = query
         .trim()
         .split(RegExp(r'\s+'))
@@ -40,7 +48,11 @@ class SearchEngine {
     final tokens = rawTokens.map(AppDb.compact).toSet().toList();
 
     // 1) 후보 수집: 토큰(조사를 뗀 형태) 중 하나라도 포함한 청크
-    final candidates = _candidates(tokens.map(stem).toSet().toList(), docId);
+    final candidates = _candidates(
+      tokens.map(stem).toSet().toList(),
+      docId,
+      folderId,
+    );
 
     // 하이라이트·미리보기는 조사를 뗀 형태로 찾는다("선수과목은" → "선수과목").
     final terms = tokens.map(stem).toSet().toList();
@@ -68,7 +80,16 @@ class SearchEngine {
   }
 
   /// 3글자 이상은 FTS5 색인으로, 그보다 짧으면 LIKE로 찾아 합친다.
-  Map<int, Map<String, Object?>> _candidates(List<String> stems, int? docId) {
+  Map<int, Map<String, Object?>> _candidates(
+    List<String> stems,
+    int? docId,
+    int? folderId,
+  ) {
+    // 문서·폴더 조건. 두 조회 모두 chunk를 c로 부른다.
+    final scope =
+        '${docId != null ? ' AND c.doc_id = ?' : ''}'
+        '${folderId != null ? ' AND c.doc_id IN (SELECT id FROM document WHERE folder_id = ?)' : ''}';
+    final scopeArgs = [?docId, ?folderId];
     final out = <int, Map<String, Object?>>{};
     void addRows(Iterable<Row> rows) {
       for (final r in rows) {
@@ -90,10 +111,9 @@ class SearchEngine {
           _appDb.db.select(
             'SELECT c.id, c.doc_id, c.page_no, c.text, c.compact '
             'FROM chunk_fts JOIN chunk c ON c.id = chunk_fts.rowid '
-            'WHERE chunk_fts MATCH ?'
-            '${docId != null ? ' AND c.doc_id = ?' : ''} '
+            'WHERE chunk_fts MATCH ?$scope '
             'ORDER BY bm25(chunk_fts) LIMIT $ftsLimit',
-            [ftsQuery(long), ?docId],
+            [ftsQuery(long), ...scopeArgs],
           ),
         );
       } on SqliteException {
@@ -109,10 +129,9 @@ class SearchEngine {
           .replaceAll('_', r'\_');
       addRows(
         _appDb.db.select(
-          'SELECT id, doc_id, page_no, text, compact FROM chunk '
-          "WHERE compact LIKE ? ESCAPE '\\'"
-          '${docId != null ? ' AND doc_id = ?' : ''}',
-          ['%$escaped%', ?docId],
+          'SELECT c.id, c.doc_id, c.page_no, c.text, c.compact FROM chunk c '
+          "WHERE c.compact LIKE ? ESCAPE '\\'$scope",
+          ['%$escaped%', ...scopeArgs],
         ),
       );
     }

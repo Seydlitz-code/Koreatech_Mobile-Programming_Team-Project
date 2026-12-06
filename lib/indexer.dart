@@ -18,10 +18,16 @@ class PdfIndexer {
   static const int chunkOverlap = 50; // 겹침(경계에 걸린 키워드 보호)
 
   /// PDF를 등록(또는 이어서 인덱싱)하고 document id를 반환한다.
-  Future<int> register(String path, {ProgressCallback? onProgress}) async {
+  /// [title], [folderId]는 [upsertDocument]와 같다.
+  Future<int> register(
+    String path, {
+    String? title,
+    int? folderId,
+    ProgressCallback? onProgress,
+  }) async {
     final db = _appDb.db;
     final hash = (await sha1.bind(File(path).openRead()).first).toString();
-    final docId = upsertDocument(path, hash);
+    final docId = upsertDocument(path, hash, title: title, folderId: folderId);
 
     final doc = await PdfDocument.openFile(path);
     try {
@@ -76,22 +82,27 @@ class PdfIndexer {
 
   /// 해시가 같은 문서가 있으면 그 id를, 없으면 새로 만들어 id를 반환한다.
   /// 같은 파일을 다른 위치에서 다시 등록하면 경로를 새 위치로 갱신한다.
-  int upsertDocument(String path, String hash) {
+  ///
+  /// [title]을 주지 않으면 파일 이름을, [folderId]를 주지 않으면 강의 자료 폴더를 쓴다.
+  /// 이미 있는 문서는 [title], [folderId]를 준 것만 바꾼다.
+  int upsertDocument(String path, String hash, {String? title, int? folderId}) {
     final db = _appDb.db;
     final existing = db.select('SELECT id FROM document WHERE file_hash = ?', [
       hash,
     ]);
     if (existing.isNotEmpty) {
       final docId = existing.first['id'] as int;
-      db.execute('UPDATE document SET file_path = ? WHERE id = ?', [
-        path,
-        docId,
-      ]);
+      db.execute(
+        'UPDATE document SET file_path = ?, title = COALESCE(?, title), '
+        'folder_id = COALESCE(?, folder_id) WHERE id = ?',
+        [path, title, folderId, docId],
+      );
       return docId;
     }
     db.execute(
-      'INSERT INTO document (title, file_path, file_hash) VALUES (?, ?, ?)',
-      [p.basenameWithoutExtension(path), path, hash],
+      'INSERT INTO document (title, file_path, file_hash, folder_id) '
+      'VALUES (?, ?, ?, ?)',
+      [title ?? p.basenameWithoutExtension(path), path, hash, folderId],
     );
     return db.lastInsertRowId;
   }

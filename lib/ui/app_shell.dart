@@ -8,6 +8,7 @@ import '../ai/provider.dart' as ai show verifyKey;
 import '../ai/pipeline.dart';
 import '../ai/structure.dart';
 import '../db.dart';
+import '../handbook_seeder.dart';
 import '../library.dart';
 import '../search.dart';
 import '../store.dart';
@@ -34,6 +35,7 @@ class AppShell extends StatefulWidget {
     required this.library,
     required this.engine,
     required this.store,
+    this.seeder,
     this.modelFor = _client,
     this.verifyKey = ai.verifyKey,
   });
@@ -42,6 +44,9 @@ class AppShell extends StatefulWidget {
   final PdfLibrary library;
   final SearchEngine engine;
   final AppStore store;
+
+  /// 기본 대학요람을 넣는다. null이면 넣지 않는다(테스트).
+  final HandbookSeeder? seeder;
 
   /// 선택한 제공자와 키로 LLM 클라이언트를 만든다. 테스트에서 가짜로 바꾼다.
   final JsonModel Function(AiProvider provider, String apiKey) modelFor;
@@ -61,17 +66,105 @@ class _AppShellState extends State<AppShell> {
 
   int _tab = 0;
   List<PdfDoc> _docs = const [];
+  List<DocFolder> _folders = const [];
   IndexJob? _job;
 
   @override
   void initState() {
     super.initState();
     _docs = widget.library.documents();
+    _folders = widget.library.folders();
+    _seedHandbooks();
   }
 
-  void _reloadDocs() => setState(() => _docs = widget.library.documents());
+  void _reloadDocs() => setState(() {
+    _docs = widget.library.documents();
+    _folders = widget.library.folders();
+  });
 
-  Future<void> _addPdf() async {
+  /// 아직 넣지 않은 기본 대학요람을 뒤에서 차례로 색인한다.
+  /// 진행 상황은 자료함의 색인 카드에 보이고, 끝날 때까지 PDF 추가는 막힌다.
+  Future<void> _seedHandbooks() async {
+    final seeder = widget.seeder;
+    if (seeder == null || _job != null || seeder.pending().isEmpty) return;
+    var listed = false;
+    void update(VoidCallback change) {
+      if (mounted) setState(change);
+    }
+
+    try {
+      await seeder.run(
+        onStart: (handbook, index, count) => update(() {
+          // 앞 권이 끝났으니 목록도 새로 고친다.
+          listed = false;
+          _docs = widget.library.documents();
+          _job = IndexJob(
+            handbook.title,
+            note: '기본 대학요람을 준비하고 있어요 ($index/$count권)',
+          );
+        }),
+        onProgress: (done, total) => update(() {
+          _job
+            ?..done = done
+            ..total = total;
+          // 문서 행은 첫 페이지 처리 전에 만들어지므로 한 번만 목록을 새로 고친다.
+          if (!listed) {
+            listed = true;
+            _docs = widget.library.documents();
+          }
+        }),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _job = null);
+        _reloadDocs();
+      }
+    }
+  }
+
+  void _restoreHandbooks() {
+    widget.seeder?.restoreDeleted();
+    _seedHandbooks();
+  }
+
+  void _move(PdfDoc doc, DocFolder folder) {
+    widget.library.move(doc, folder);
+    _reloadDocs();
+    _showMessage("'${doc.title}'을(를) '${folder.name}' 폴더로 옮겼습니다.");
+  }
+
+  /// 새 폴더를 만든다. 이름을 쓸 수 없으면 null(대화상자가 먼저 검사한다).
+  DocFolder? _createFolder(String name) {
+    try {
+      final folder = widget.library.createFolder(name);
+      _reloadDocs();
+      return folder;
+    } on FolderException catch (e) {
+      _showMessage(e.message);
+      return null;
+    }
+  }
+
+  void _renameFolder(DocFolder folder, String name) {
+    try {
+      widget.library.renameFolder(folder, name);
+      _reloadDocs();
+    } on FolderException catch (e) {
+      _showMessage(e.message);
+    }
+  }
+
+  void _deleteFolder(DocFolder folder) {
+    try {
+      widget.library.deleteFolder(folder);
+      _reloadDocs();
+      _showMessage("'${folder.name}' 폴더를 지웠습니다. 자료는 강의 자료로 옮겼습니다.");
+    } on FolderException catch (e) {
+      _showMessage(e.message);
+    }
+  }
+
+  Future<void> _addPdf(DocFolder folder) async {
     final PlatformFile? picked;
     try {
       picked = await FilePicker.pickFile(
@@ -90,6 +183,7 @@ class _AppShellState extends State<AppShell> {
       (onProgress) => widget.library.importPdf(
         file.name,
         file.readAsByteStream(),
+        folderId: folder.id,
         onProgress: onProgress,
       ),
     );
@@ -333,8 +427,9 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final onAdd = _job == null ? _addPdf : null;
+    final idle = _job == null;
     final store = widget.store;
+    final canRestore = idle && (widget.seeder?.deleted().isNotEmpty ?? false);
     final due = store.dueChecks().length;
     return Scaffold(
       body: SafeArea(
@@ -356,17 +451,26 @@ class _AppShellState extends State<AppShell> {
             ),
             SearchTab(
               docs: _docs,
+              folders: _folders,
               engine: widget.engine,
               onOpen: (doc, page, terms) =>
                   _open(doc, page: page, terms: terms),
             ),
             DocumentTab(
               docs: _docs,
+              folders: _folders,
               job: _job,
-              onAdd: onAdd,
+              folderNameError: (name, editing) =>
+                  widget.library.folderNameError(name, editing: editing),
+              onCreateFolder: _createFolder,
+              onRenameFolder: _renameFolder,
+              onDeleteFolder: _deleteFolder,
+              onAdd: idle ? _addPdf : null,
               onOpen: _open,
               onResume: _resume,
+              onMove: _move,
               onRemove: _confirmRemove,
+              onRestoreHandbooks: canRestore ? _restoreHandbooks : null,
             ),
             CheckTab(
               checks: store.checks(),

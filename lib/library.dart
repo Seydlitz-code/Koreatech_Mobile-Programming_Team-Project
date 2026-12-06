@@ -14,6 +14,7 @@ class PdfDoc {
     required this.filePath,
     required this.pageCount,
     required this.indexedPages,
+    this.folderId = 0,
   });
 
   final int id;
@@ -22,8 +23,22 @@ class PdfDoc {
   final int pageCount;
   final int indexedPages;
 
+  /// 들어 있는 폴더([DocFolder.id]).
+  final int folderId;
+
   /// 모든 페이지 색인이 끝났는지. (page_count가 0이면 아직 열어 보지도 못한 것)
   bool get isIndexed => pageCount > 0 && indexedPages >= pageCount;
+}
+
+/// 폴더 이름을 쓸 수 없을 때(비었거나, 너무 길거나, 이미 있거나, 기본 폴더일 때).
+class FolderException implements Exception {
+  const FolderException(this.message);
+
+  /// 사용자에게 보여 줄 이유.
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// 문서 목록 조회, 가져오기(복사 + 색인), 삭제를 묶은 서비스.
@@ -31,8 +46,9 @@ class PdfDoc {
 /// 파일 선택기가 돌려준 파일은 임시 위치일 수 있으므로
 /// 앱 전용 폴더([storageDir])로 복사한 뒤 색인한다.
 class PdfLibrary {
-  PdfLibrary(this._appDb, {required this.storageDir})
-    : _indexer = PdfIndexer(_appDb);
+  /// [indexer]는 테스트에서 PDF를 열지 않는 가짜로 바꿀 때만 준다.
+  PdfLibrary(this._appDb, {required this.storageDir, PdfIndexer? indexer})
+    : _indexer = indexer ?? PdfIndexer(_appDb);
 
   final AppDb _appDb;
   final PdfIndexer _indexer;
@@ -42,7 +58,7 @@ class PdfLibrary {
 
   List<PdfDoc> documents() {
     final rows = _appDb.db.select(
-      'SELECT id, title, file_path, page_count, indexed_pages '
+      'SELECT id, title, file_path, page_count, indexed_pages, folder_id '
       'FROM document ORDER BY id DESC',
     );
     return [
@@ -53,15 +69,123 @@ class PdfLibrary {
           filePath: r['file_path'] as String,
           pageCount: r['page_count'] as int,
           indexedPages: r['indexed_pages'] as int,
+          folderId: r['folder_id'] as int,
         ),
     ];
   }
 
-  /// [bytes]를 [fileName]으로 보관 폴더에 저장하고 색인한다.
-  /// 같은 내용의 파일이 이미 있으면 새로 저장하지 않고 기존 문서를 이어서 색인한다.
+  /// 문서를 다른 폴더로 옮긴다.
+  void move(PdfDoc doc, DocFolder folder) => _appDb.db.execute(
+    'UPDATE document SET folder_id = ? WHERE id = ?',
+    [folder.id, doc.id],
+  );
+
+  // ---- 폴더 ----
+
+  /// 폴더 이름 최대 길이(글자).
+  static const maxFolderName = 30;
+
+  /// 대학요람, 강의 자료, 그다음 사용자가 만든 순서.
+  List<DocFolder> folders() {
+    final rows = _appDb.db.select(
+      'SELECT id, name, kind FROM folder ORDER BY '
+      "CASE kind WHEN 'handbook' THEN 0 WHEN 'lecture' THEN 1 ELSE 2 END, id",
+    );
+    return [
+      for (final r in rows)
+        DocFolder(
+          id: r['id'] as int,
+          name: r['name'] as String,
+          kind: FolderKind.parse(r['kind']),
+        ),
+    ];
+  }
+
+  /// 기본 폴더([FolderKind.handbook], [FolderKind.lecture])를 종류로 찾는다.
+  DocFolder builtIn(FolderKind kind) {
+    assert(kind != FolderKind.course);
+    return folders().firstWhere((f) => f.kind == kind);
+  }
+
+  /// [name]을 폴더 이름으로 쓸 수 없는 이유. 쓸 수 있으면 null.
+  /// 띄어쓰기·대소문자만 다른 이름은 같은 이름으로 본다.
+  /// 이름을 바꿀 때는 바꾸는 폴더를 [editing]으로 주어 자기 자신과는 겹쳐도 되게 한다.
+  String? folderNameError(String name, {DocFolder? editing}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '폴더 이름을 입력해 주세요.';
+    if (trimmed.runes.length > maxFolderName) {
+      return '폴더 이름은 $maxFolderName자까지 쓸 수 있습니다.';
+    }
+    final key = AppDb.compact(trimmed);
+    final taken = folders().any(
+      (f) => f.id != editing?.id && AppDb.compact(f.name) == key,
+    );
+    return taken ? '같은 이름의 폴더가 이미 있습니다.' : null;
+  }
+
+  /// 강의명으로 새 폴더를 만든다. 이름을 쓸 수 없으면 [FolderException].
+  DocFolder createFolder(String name) {
+    final error = folderNameError(name);
+    if (error != null) throw FolderException(error);
+    _appDb.db.execute(
+      'INSERT INTO folder (name, kind, created_at) VALUES (?, ?, ?)',
+      [
+        name.trim(),
+        FolderKind.course.name,
+        DateTime.now().millisecondsSinceEpoch,
+      ],
+    );
+    final id = _appDb.db.lastInsertRowId;
+    return DocFolder(id: id, name: name.trim(), kind: FolderKind.course);
+  }
+
+  /// 사용자가 만든 폴더의 이름을 바꾼다. 기본 폴더이거나 이름을 쓸 수 없으면
+  /// [FolderException].
+  DocFolder renameFolder(DocFolder folder, String name) {
+    if (folder.isBuiltIn) {
+      throw const FolderException('기본 폴더는 이름을 바꿀 수 없습니다.');
+    }
+    final error = folderNameError(name, editing: folder);
+    if (error != null) throw FolderException(error);
+    _appDb.db.execute(
+      "UPDATE folder SET name = ? WHERE id = ? AND kind = 'course'",
+      [name.trim(), folder.id],
+    );
+    return DocFolder(id: folder.id, name: name.trim(), kind: folder.kind);
+  }
+
+  /// 사용자가 만든 폴더를 지운다. 들어 있던 문서는 지우지 않고 강의 자료로 옮긴다.
+  /// 기본 폴더면 [FolderException].
+  void deleteFolder(DocFolder folder) {
+    if (folder.isBuiltIn) {
+      throw const FolderException('기본 폴더는 지울 수 없습니다.');
+    }
+    final db = _appDb.db;
+    db.execute('BEGIN');
+    try {
+      db.execute('UPDATE document SET folder_id = ? WHERE folder_id = ?', [
+        builtIn(FolderKind.lecture).id,
+        folder.id,
+      ]);
+      db.execute("DELETE FROM folder WHERE id = ? AND kind = 'course'", [
+        folder.id,
+      ]);
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// [bytes]를 [fileName]으로 보관 폴더에 저장하고 [folderId] 폴더에 넣어 색인한다.
+  /// [title]을 주지 않으면 파일 이름이, [folderId]를 주지 않으면 강의 자료가 된다.
+  /// 같은 내용의 파일이 이미 있으면 새로 저장하지 않고 기존 문서를 이어서 색인하며,
+  /// [folderId], [title]을 줬으면 그 문서도 그 값으로 맞춘다.
   Future<int> importPdf(
     String fileName,
     Stream<List<int>> bytes, {
+    String? title,
+    int? folderId,
     ProgressCallback? onProgress,
   }) async {
     // 같은 이름의 파일끼리 덮어쓰지 않도록 가져올 때마다 하위 폴더를 만든다.
@@ -88,7 +212,12 @@ class PdfLibrary {
     }
 
     try {
-      return await _indexer.register(path, onProgress: onProgress);
+      return await _indexer.register(
+        path,
+        title: title,
+        folderId: folderId,
+        onProgress: onProgress,
+      );
     } catch (_) {
       // 열 수 없는 PDF였다면 반쯤 만들어진 문서를 남기지 않는다.
       final failed = _appDb.db.select(

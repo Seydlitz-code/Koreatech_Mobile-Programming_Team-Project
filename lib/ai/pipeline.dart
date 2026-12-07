@@ -391,6 +391,7 @@ class StructuredSearch {
     int perWord = 3,
   }) {
     final titles = {for (final d in docs) d.id: d.title};
+    final docIds = titles.keys.toSet();
     final best = <int, SearchHit>{};
     void add(List<SearchHit> hits) {
       for (final h in hits) {
@@ -401,13 +402,15 @@ class StructuredSearch {
     }
 
     for (final q in queries) {
-      final hits = engine.search(q, limit: perQuery);
+      final hits = engine.search(q, docIds: docIds, limit: perQuery);
       if (hits.isNotEmpty) {
         add(hits);
         continue;
       }
       for (final word in q.split(RegExp(r'\s+'))) {
-        if (word.length >= 2) add(engine.search(word, limit: perWord));
+        if (word.length >= 2) {
+          add(engine.search(word, docIds: docIds, limit: perWord));
+        }
       }
     }
 

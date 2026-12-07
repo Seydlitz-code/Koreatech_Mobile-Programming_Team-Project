@@ -56,12 +56,14 @@ class SavedMap {
     required this.question,
     required this.structure,
     required this.createdAt,
+    this.docsKey = '',
   });
 
   final int id;
   final String question;
   final KnowledgeStructure structure;
   final DateTime createdAt;
+  final String docsKey;
 }
 
 /// 내가 들은 과목(수강 계획·로드맵에서 이수 여부 판단용).
@@ -510,7 +512,7 @@ class AppStore {
   /// 같은 질문(띄어쓰기·대소문자 무시)의 이전 결과는 지우고 새로 저장한다.
   /// [docsKey]는 만들 때 쓴 자료 목록의 표시([docsKeyOf])로, 자료가 바뀌면 재사용하지 않는다.
   int saveMap(String question, KnowledgeStructure s, {String docsKey = ''}) {
-    for (final id in _sameQuestion(question)) {
+    for (final id in _sameQuestion(question, docsKey: docsKey)) {
       deleteMap(id);
     }
     _appDb.db.execute(
@@ -552,7 +554,7 @@ class AppStore {
   /// 최근 것부터. 읽을 수 없는 행(형식 변경 등)은 건너뛴다.
   List<SavedMap> maps({int? limit}) {
     final rows = _appDb.db.select(
-      'SELECT id, question, json, created_at FROM saved_map '
+      'SELECT id, question, json, created_at, docs_key FROM saved_map '
       'ORDER BY created_at DESC, id DESC${limit != null ? ' LIMIT ?' : ''}',
       [?limit],
     );
@@ -563,6 +565,7 @@ class AppStore {
           SavedMap(
             id: r['id'] as int,
             question: r['question'] as String,
+            docsKey: r['docs_key'] as String,
             structure: KnowledgeStructure.fromJson(
               (jsonDecode(r['json'] as String) as Map).cast<String, Object?>(),
             ),

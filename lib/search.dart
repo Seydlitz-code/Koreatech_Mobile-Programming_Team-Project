@@ -35,8 +35,10 @@ class SearchEngine {
     String query, {
     int? docId,
     int? folderId,
+    Set<int>? docIds,
     int limit = 30,
   }) {
+    if (docIds != null && docIds.isEmpty) return const [];
     final rawTokens = query
         .trim()
         .split(RegExp(r'\s+'))
@@ -52,6 +54,7 @@ class SearchEngine {
       tokens.map(stem).toSet().toList(),
       docId,
       folderId,
+      docIds,
     );
 
     // 하이라이트·미리보기는 조사를 뗀 형태로 찾는다("선수과목은" → "선수과목").
@@ -84,13 +87,17 @@ class SearchEngine {
     List<String> stems,
     int? docId,
     int? folderId,
+    Set<int>? docIds,
   ) {
     // 문서·폴더 조건. 두 조회 모두 chunk를 c로 부른다. 휴지통 문서는 항상 뺀다.
     final scope =
         ' AND c.doc_id IN (SELECT id FROM document WHERE deleted_at IS NULL)'
         '${docId != null ? ' AND c.doc_id = ?' : ''}'
         '${folderId != null ? ' AND c.doc_id IN (SELECT id FROM document WHERE folder_id = ?)' : ''}';
-    final scopeArgs = [?docId, ?folderId];
+    final selectedScope = docIds == null
+        ? ''
+        : ' AND c.doc_id IN (${List.filled(docIds.length, '?').join(',')})';
+    final scopeArgs = [?docId, ?folderId, ...?docIds];
     final out = <int, Map<String, Object?>>{};
     void addRows(Iterable<Row> rows) {
       for (final r in rows) {
@@ -112,7 +119,7 @@ class SearchEngine {
           _appDb.db.select(
             'SELECT c.id, c.doc_id, c.page_no, c.text, c.compact '
             'FROM chunk_fts JOIN chunk c ON c.id = chunk_fts.rowid '
-            'WHERE chunk_fts MATCH ?$scope '
+            'WHERE chunk_fts MATCH ?$scope$selectedScope '
             'ORDER BY bm25(chunk_fts) LIMIT $ftsLimit',
             [ftsQuery(long), ...scopeArgs],
           ),
@@ -131,7 +138,7 @@ class SearchEngine {
       addRows(
         _appDb.db.select(
           'SELECT c.id, c.doc_id, c.page_no, c.text, c.compact FROM chunk c '
-          "WHERE c.compact LIKE ? ESCAPE '\\'$scope",
+          "WHERE c.compact LIKE ? ESCAPE '\\'$scope$selectedScope",
           ['%$escaped%', ...scopeArgs],
         ),
       );

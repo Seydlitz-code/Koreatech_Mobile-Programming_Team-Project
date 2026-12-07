@@ -19,7 +19,7 @@ class AskTab extends StatefulWidget {
 
   final List<PdfDoc> docs;
   final List<SavedMap> recent;
-  final void Function(String question) onAsk;
+  final void Function(String question, Set<int> docIds) onAsk;
   final void Function(SavedMap map) onOpenMap;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenDocs;
@@ -38,6 +38,83 @@ class AskTab extends StatefulWidget {
 
 class _AskTabState extends State<AskTab> {
   final _query = TextEditingController();
+  Set<int>? _selectedDocIds;
+
+  List<PdfDoc> get _availableDocs =>
+      widget.docs.where((d) => d.indexedPages > 0).toList();
+
+  Set<int> get _effectiveDocIds => {
+    for (final d in _availableDocs)
+      if (_selectedDocIds == null || _selectedDocIds!.contains(d.id)) d.id,
+  };
+
+  Future<void> _selectDocs() async {
+    final docs = _availableDocs;
+    final selected = _effectiveDocIds;
+
+    final result = await showDialog<Set<int>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('검색할 자료 선택'),
+          content: SizedBox(
+            width: 420,
+            height: 360,
+            child: Column(
+              children: [
+                CheckboxListTile(
+                  title: const Text('전체 선택'),
+                  value: selected.length == docs.length,
+                  onChanged: (value) => update(() {
+                    selected.clear();
+                    if (value == true) {
+                      selected.addAll(docs.map((d) => d.id));
+                    }
+                  }),
+                ),
+                const Divider(),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final doc in docs)
+                        CheckboxListTile(
+                          title: Text(doc.title),
+                          value: selected.contains(doc.id),
+                          onChanged: (value) => update(() {
+                            if (value == true) {
+                              selected.add(doc.id);
+                            } else {
+                              selected.remove(doc.id);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, selected),
+              child: Text('${selected.length}개 적용'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || result == null) return;
+    setState(() {
+      _selectedDocIds = result.length == docs.length ? null : result;
+    });
+  }
 
   @override
   void dispose() {
@@ -48,7 +125,7 @@ class _AskTabState extends State<AskTab> {
   void _submit() {
     final q = _query.text.trim();
     if (q.isEmpty) return;
-    widget.onAsk(q);
+    widget.onAsk(q, _effectiveDocIds);
   }
 
   void _pick(String q) => setState(() {
@@ -60,7 +137,7 @@ class _AskTabState extends State<AskTab> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final ready = widget.docs.where((d) => d.isIndexed).length;
+    final ready = _effectiveDocIds.length;
     final canSend = _query.text.trim().isNotEmpty;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -127,12 +204,12 @@ class _AskTabState extends State<AskTab> {
               Row(
                 children: [
                   const SizedBox(width: 10),
-                  StatusPill(
-                    widget.docs.isEmpty ? '등록된 자료 없음' : '자료 $ready개에서 찾기',
-                    tone: widget.docs.isEmpty
-                        ? PillTone.warn
-                        : PillTone.primary,
-                    icon: Icons.description_outlined,
+                  TextButton.icon(
+                    onPressed: _availableDocs.isEmpty ? null : _selectDocs,
+                    icon: const Icon(Icons.description_outlined),
+                    label: Text(
+                      _availableDocs.isEmpty ? '등록된 자료 없음' : '자료 $ready개에서 찾기',
+                    ),
                   ),
                   const Spacer(),
                   SizedBox(

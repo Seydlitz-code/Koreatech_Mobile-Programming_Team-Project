@@ -310,21 +310,30 @@ class _AppShellState extends State<AppShell> {
 
   // ---- 질문과 결과 ----
 
-  String get _docsKey => AppStore.docsKeyOf([
-    for (final d in _docs)
+  String _docsKeyFor(List<PdfDoc> docs) => AppStore.docsKeyOf([
+    for (final d in docs)
       if (d.indexedPages > 0) (id: d.id, pages: d.indexedPages),
   ]);
 
-  Future<void> _ask(String question) async {
+  Future<void> _ask(String question, {Set<int>? docIds}) async {
+    final selectedDocs = _docs
+        .where(
+          (d) =>
+              d.indexedPages > 0 && (docIds == null || docIds.contains(d.id)),
+        )
+        .toList();
+
+    final docsKey = _docsKeyFor(selectedDocs);
     final key = widget.store.apiKey;
-    final cached = widget.store.findMap(question, _docsKey);
+    final cached = widget.store.findMap(question, docsKey);
     if (cached != null) {
       // 같은 질문·같은 자료면 저장된 결과를 바로 보여 주고, 원하면 새로 만든다.
       await _pushResult(
         question,
         initial: cached.structure,
         cachedAt: cached.createdAt,
-        run: key == null ? null : _runner(key, question),
+        run: key == null ? null : _runner(key, question, selectedDocs),
+        searchDocs: selectedDocs,
       );
       return;
     }
@@ -352,7 +361,16 @@ class _AppShellState extends State<AppShell> {
       if (go == true) await _openSettings();
       return;
     }
-    await _pushResult(question, run: _runner(key, question));
+    if (selectedDocs.isEmpty) {
+      _showMessage('검색할 자료를 선택해 주세요.');
+      return;
+    }
+
+    await _pushResult(
+      question,
+      run: _runner(key, question, selectedDocs),
+      searchDocs: selectedDocs,
+    );
   }
 
   /// 지금 제공자의 키와 설정에서 고른 모델로 클라이언트를 만든다.
@@ -368,22 +386,35 @@ class _AppShellState extends State<AppShell> {
     store: widget.store,
   );
 
-  StructureRunner _runner(String key, String question) =>
+  StructureRunner _runner(String key, String question, List<PdfDoc> docs) =>
       (onProgress, checkpoint) => _search(
         key,
-      ).run(question, _docs, onProgress: onProgress, checkpoint: checkpoint);
+      ).run(question, docs, onProgress: onProgress, checkpoint: checkpoint);
 
-  Future<void> _openMap(SavedMap m) =>
-      _pushResult(m.question, initial: m.structure);
+  Future<void> _openMap(SavedMap m) {
+    final ids = m.docsKey
+        .split(',')
+        .map((part) => int.tryParse(part.split(':').first))
+        .whereType<int>()
+        .toSet();
+
+    final docs = m.docsKey.isEmpty
+        ? _docs
+        : _docs.where((d) => ids.contains(d.id)).toList();
+
+    return _pushResult(m.question, initial: m.structure, searchDocs: docs);
+  }
 
   Future<void> _pushResult(
     String question, {
     StructureRunner? run,
     KnowledgeStructure? initial,
     DateTime? cachedAt,
+    List<PdfDoc>? searchDocs,
   }) async {
     if (!mounted) return;
-    final docsKey = _docsKey;
+    final activeDocs = searchDocs ?? _docs;
+    final docsKey = _docsKeyFor(activeDocs);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ResultPage(
@@ -392,7 +423,7 @@ class _AppShellState extends State<AppShell> {
           initial: initial,
           cachedAt: cachedAt,
           onDone: (s) => widget.store.saveMap(question, s, docsKey: docsKey),
-          onCompare: (s) => _compare(question, s),
+          onCompare: (s) => _compare(question, s, activeDocs),
           onQuiz: _quizFromMap,
           viewBuilder: (s) => StructureView(
             structure: s,
@@ -451,7 +482,7 @@ class _AppShellState extends State<AppShell> {
     if (mounted) setState(() {}); // 점검 목록 갱신
   }
 
-  void _compare(String question, KnowledgeStructure s) {
+  void _compare(String question, KnowledgeStructure s, List<PdfDoc> docs) {
     final key = widget.store.apiKey;
     if (key == null) {
       _showMessage('비교하려면 설정에서 API 키를 입력해 주세요.');
@@ -462,7 +493,7 @@ class _AppShellState extends State<AppShell> {
         builder: (_) => ComparePage(
           question: question,
           structure: s,
-          runBaseline: () => _search(key).runBaseline(question, _docs),
+          runBaseline: () => _search(key).runBaseline(question, docs),
         ),
       ),
     );
@@ -496,7 +527,7 @@ class _AppShellState extends State<AppShell> {
             AskTab(
               docs: _docs,
               recent: store.maps(limit: 3),
-              onAsk: _ask,
+              onAsk: (question, ids) => _ask(question, docIds: ids),
               onOpenMap: _openMap,
               onOpenSettings: _openSettings,
               onOpenDocs: () => setState(() => _tab = _docsTab),

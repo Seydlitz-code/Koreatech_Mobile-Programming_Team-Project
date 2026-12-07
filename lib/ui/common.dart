@@ -586,6 +586,7 @@ class SegmentProgress extends StatelessWidget {
     required this.total,
     required this.done,
     this.active = true,
+    this.marks,
   });
 
   final int total;
@@ -594,9 +595,31 @@ class SegmentProgress extends StatelessWidget {
   /// done 다음 칸을 진행 중으로 칠한다.
   final bool active;
 
+  /// 칸별 결과. true는 맞힘(초록), false는 틀림(빨강), null은 아직 안 푼 칸.
+  /// 주면 done 대신 이 값으로 칸 색을 정한다.
+  final List<bool?>? marks;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final study = StudyColors.from(context);
+    Color segment(int i) {
+      final m = marks;
+      if (m != null) {
+        final v = i < m.length ? m[i] : null;
+        if (v == true) return study.known;
+        if (v == false) return study.unknown;
+        return active && i == done
+            ? cs.primary.withValues(alpha: 0.4)
+            : cs.surfaceContainerHighest;
+      }
+      return i < done
+          ? cs.primary
+          : (active && i == done
+                ? cs.primary.withValues(alpha: 0.4)
+                : cs.surfaceContainerHighest);
+    }
+
     return Row(
       children: [
         for (var i = 0; i < total; i++) ...[
@@ -606,11 +629,7 @@ class SegmentProgress extends StatelessWidget {
               height: 6,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(99),
-                color: i < done
-                    ? cs.primary
-                    : (active && i == done
-                          ? cs.primary.withValues(alpha: 0.4)
-                          : cs.surfaceContainerHighest),
+                color: segment(i),
               ),
             ),
           ),

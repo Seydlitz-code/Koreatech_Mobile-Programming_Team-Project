@@ -194,13 +194,19 @@ class PdfLibrary {
     );
     await dir.create(recursive: true);
     final copy = File(p.join(dir.path, p.basename(fileName)));
-    // 수정한 부분. 기존 코드 : await bytes.pipe(copy.openWrite());
-    // file_picker가 넘기는 스트림의 실제 타입은 Stream<Uint8List>인데, pipe는 이에 맞춰
-    // StreamConsumer<Uint8List>를 요구하고 IOSink는 StreamConsumer<List<int>>라서
-    // 실행 중 타입 오류가 났음. addStream은 Stream<List<int>>를 받아 이 문제가 없음.
-    // addStream은 파일을 자동으로 닫지 않으므로 close()가 필요함.
+    // file_picker가 넘기는 스트림의 실제 타입은 Stream<Uint8List>라서 bytes.pipe(IOSink)는
+    // 실행 중 타입 오류가 난다(pipe는 StreamConsumer<Uint8List>를 요구하는데 IOSink는
+    // StreamConsumer<List<int>>). addStream은 Stream<List<int>>를 그대로 받는다.
+    // addStream은 파일을 닫지 않으므로 직접 닫는다. 쓰다가 실패하면 파일을 닫고
+    // 만들다 만 폴더를 지운다(열린 파일은 Windows에서 지울 수 없게 잠긴다).
     final sink = copy.openWrite();
-    await sink.addStream(bytes);
+    try {
+      await sink.addStream(bytes);
+    } catch (_) {
+      await sink.close().then((_) {}, onError: (_) {});
+      await dir.delete(recursive: true);
+      rethrow;
+    }
     await sink.close();
 
     final hash = (await sha1.bind(copy.openRead()).first).toString();

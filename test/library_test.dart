@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -223,6 +224,35 @@ void main() {
 
       expect(library.documents().single.folderId, handbook().id);
       expect(storage.listSync().length, 1);
+    });
+
+    test('file_picker처럼 Stream<Uint8List>로 받은 파일도 저장한다', () async {
+      // file_picker의 readAsByteStream()은 Stream<Uint8List>다.
+      // pipe로 쓰면 실행 중 타입 오류가 났다.
+      final Stream<Uint8List> bytes = Stream.fromIterable([
+        Uint8List.fromList('ab'.codeUnits),
+        Uint8List.fromList('cd'.codeUnits),
+      ]);
+      await library.importPdf('강의.pdf', bytes);
+
+      final doc = library.documents().single;
+      expect(doc.title, '강의');
+      expect(File(doc.filePath).readAsStringSync(), 'abcd');
+    });
+
+    test('파일을 읽다가 실패하면 만들다 만 사본을 남기지 않는다', () async {
+      final bytes = Stream<List<int>>.multi((c) {
+        c.add('ab'.codeUnits);
+        c.addError(const FileSystemException('읽기 실패'));
+        c.close();
+      });
+      await expectLater(
+        library.importPdf('강의.pdf', bytes),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      expect(library.documents(), isEmpty);
+      expect(storage.listSync(), isEmpty);
     });
   });
 

@@ -248,6 +248,29 @@ class _AppShellState extends State<AppShell> {
     if (mounted) _reloadDocs();
   }
 
+    // 지도 삭제 확인 함수
+  Future<void> _confirmDeleteMap(SavedMap m) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('지도 삭제'),
+        content: Text("'${m.question}' 지도를 삭제할까요?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => widget.store.deleteMap(m.id));
+  }
+
   void _open(PdfDoc doc, {int page = 1, List<String> terms = const []}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -449,7 +472,8 @@ class _AppShellState extends State<AppShell> {
             MapsTab(
               maps: store.maps(),
               onOpen: _openMap,
-              onDelete: (m) => setState(() => store.deleteMap(m.id)),
+              // 기존 : 바로 삭제. 현재 : 삭제 확인 함수 사용으로 지도 삭제 확인
+              onDelete: _confirmDeleteMap,
             ),
             SearchTab(
               docs: _docs,

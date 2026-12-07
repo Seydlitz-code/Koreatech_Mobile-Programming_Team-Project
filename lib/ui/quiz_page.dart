@@ -187,6 +187,11 @@ class _QuizPageState extends State<QuizPage> {
                     total: qs.length,
                     done: _i + (_checked ? 1 : 0),
                     active: !_checked,
+                    // 푼 문제는 맞힘(초록)·틀림(빨강)으로 칠한다.
+                    marks: [
+                      for (var i = 0; i < qs.length; i++)
+                        i < _results.length ? _results[i].$2 : null,
+                    ],
                   ),
                 ),
               )
@@ -305,18 +310,13 @@ class _QuizPageState extends State<QuizPage> {
           ),
           child: Row(
             children: [
-              Flexible(
-                child: TextButton.icon(
-                  onPressed: _report,
-                  icon: const Icon(Icons.flag_outlined, size: 18),
-                  label: const Text(
-                    '이 문제 이상해요',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+              // Spacer만 남겨 flex 경쟁을 없앤다. Flexible을 같이 쓰면 둘이
+              // 남은 폭을 반씩 나눠 가져가 세로 화면에서 글자가 잘린다.
+              TextButton.icon(
+                onPressed: _report,
+                icon: const Icon(Icons.flag_outlined, size: 18),
+                label: const Text('이 문제 이상해요', maxLines: 1),
               ),
-              const SizedBox(width: AppSpace.sm),
               const Spacer(),
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 112),
@@ -397,6 +397,8 @@ class _QuizPageState extends State<QuizPage> {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
+          // 눌렀을 때 남는 하이라이트가 한 선지만 어둡게 보이는 원인이라 끈다.
+          highlightColor: Colors.transparent,
           onTap: _checked ? null : () => setState(() => _response = value),
           child: Stack(
             children: [

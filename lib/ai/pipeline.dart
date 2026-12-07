@@ -400,14 +400,19 @@ class StructuredSearch {
       }
     }
 
+    // 고른 문서 안에서만 찾는다. 전체에서 찾은 뒤 거르면 범위 밖 결과가
+    // 자리를 차지해 범위 안의 결과가 빠진다.
+    final ids = titles.keys.toList();
     for (final q in queries) {
-      final hits = engine.search(q, limit: perQuery);
+      final hits = engine.search(q, docIds: ids, limit: perQuery);
       if (hits.isNotEmpty) {
         add(hits);
         continue;
       }
       for (final word in q.split(RegExp(r'\s+'))) {
-        if (word.length >= 2) add(engine.search(word, limit: perWord));
+        if (word.length >= 2) {
+          add(engine.search(word, docIds: ids, limit: perWord));
+        }
       }
     }
 

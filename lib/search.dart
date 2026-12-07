@@ -29,14 +29,18 @@ class SearchEngine {
   /// 자연어 검색. 어순/띄어쓰기가 달라도 찾는다.
   /// 결과는 (문서, 페이지)당 최고 점수 청크 하나만 반환한다.
   ///
-  /// [docId]를 주면 그 문서에서만, [folderId]를 주면 그 폴더의 문서에서만 찾는다.
-  /// 둘 다 SQL에서 거르므로 [limit]은 걸러진 결과에 적용된다.
+  /// [docId]를 주면 그 문서에서만, [docIds]를 주면 그 문서들에서만,
+  /// [folderId]를 주면 그 폴더의 문서에서만 찾는다. [docIds]가 비어 있으면 찾을 곳이 없다.
+  /// 모두 SQL에서 거르므로 [limit]은 걸러진 결과에 적용된다.
   List<SearchHit> search(
     String query, {
     int? docId,
+    Iterable<int>? docIds,
     int? folderId,
     int limit = 30,
   }) {
+    final ids = docIds?.toSet().toList();
+    if (ids != null && ids.isEmpty) return const [];
     final rawTokens = query
         .trim()
         .split(RegExp(r'\s+'))
@@ -51,6 +55,7 @@ class SearchEngine {
     final candidates = _candidates(
       tokens.map(stem).toSet().toList(),
       docId,
+      ids,
       folderId,
     );
 
@@ -83,14 +88,16 @@ class SearchEngine {
   Map<int, Map<String, Object?>> _candidates(
     List<String> stems,
     int? docId,
+    List<int>? docIds,
     int? folderId,
   ) {
     // 문서·폴더 조건. 두 조회 모두 chunk를 c로 부른다. 휴지통 문서는 항상 뺀다.
     final scope =
         ' AND c.doc_id IN (SELECT id FROM document WHERE deleted_at IS NULL)'
         '${docId != null ? ' AND c.doc_id = ?' : ''}'
+        '${docIds != null ? ' AND c.doc_id IN (${List.filled(docIds.length, '?').join(', ')})' : ''}'
         '${folderId != null ? ' AND c.doc_id IN (SELECT id FROM document WHERE folder_id = ?)' : ''}';
-    final scopeArgs = [?docId, ?folderId];
+    final scopeArgs = [?docId, ...?docIds, ?folderId];
     final out = <int, Map<String, Object?>>{};
     void addRows(Iterable<Row> rows) {
       for (final r in rows) {

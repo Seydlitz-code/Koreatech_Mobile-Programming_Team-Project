@@ -31,11 +31,14 @@ class NodeContext {
   NodeStatus statusOf(StructureNode n) {
     if (n.status == NodeStatus.goal) return NodeStatus.goal;
     final key = AppDb.compact(n.label);
-    for (final c in store.courses()) {
-      if (AppDb.compact(c.name) != key) continue;
-      return c.grade.startsWith('F') ? NodeStatus.todo : NodeStatus.done;
-    }
-    return n.status;
+    // 같은 과목을 재수강했으면 하나라도 이수(P 등)한 기록이 있어야 완료다.
+    // F, NP, 수강 중은 이수 완료가 아니다.
+    final mine = [
+      for (final c in store.courses())
+        if (AppDb.compact(c.name) == key) c,
+    ];
+    if (mine.isEmpty) return n.status;
+    return mine.any((c) => c.passed) ? NodeStatus.done : NodeStatus.todo;
   }
 }
 

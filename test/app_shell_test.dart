@@ -163,7 +163,7 @@ void main() {
       engine: SearchEngine(appDb),
       store: store,
       seeder: seeder,
-      modelFor: (provider, _) {
+      modelFor: (provider, _, _) {
         usedProvider = provider;
         return override ?? model!;
       },
@@ -249,6 +249,10 @@ void main() {
     });
 
     testWidgets('API 키가 없으면 설정으로 안내한다', (tester) async {
+      // 모델 메뉴까지 한 화면에 보이도록 세로를 키운다.
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(app());
       await ask(tester, '경사하강법?');
 
@@ -270,10 +274,18 @@ void main() {
       await tester.tap(find.text('적용하기'));
       await tester.pumpAndSettle();
       expect(find.text('키를 확인했습니다.'), findsOneWidget);
-      expect(find.text('현재 사용 중: OpenAI (GPT)'), findsOneWidget);
+      expect(find.text('현재 사용 중: OpenAI (GPT-6 Luna)'), findsOneWidget);
       expect(store.provider, AiProvider.openai);
       expect(store.apiKey, 'good-key');
       expect(store.keyFor(AiProvider.anthropic), isNull);
+
+      // 키가 저장되면 모델 메뉴가 나오고, 기본은 GPT-6 Luna다.
+      expect(find.text('사용할 모델'), findsOneWidget);
+      expect(store.modelFor(AiProvider.openai).id, 'gpt-6-luna');
+      await tester.tap(find.text('GPT-6.2 Sol'));
+      await tester.pumpAndSettle();
+      expect(store.modelFor(AiProvider.openai).id, 'gpt-6.2-sol');
+      expect(find.text('현재 사용 중: OpenAI (GPT-6.2 Sol)'), findsOneWidget);
     });
 
     testWidgets('질문은 설정에서 고른 제공자의 키로 처리한다', (tester) async {

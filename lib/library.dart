@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:pdfrx/pdfrx.dart';
 
 import 'db.dart';
 import 'indexer.dart';
@@ -15,6 +16,7 @@ class PdfDoc {
     required this.pageCount,
     required this.indexedPages,
     this.folderId = 0,
+    this.textPages = -1,
   });
 
   final int id;
@@ -26,8 +28,14 @@ class PdfDoc {
   /// 들어 있는 폴더([DocFolder.id]).
   final int folderId;
 
+  /// 글자가 추출된 쪽 수. -1이면 알 수 없음.
+  final int textPages;
+
   /// 모든 페이지 색인이 끝났는지. (page_count가 0이면 아직 열어 보지도 못한 것)
   bool get isIndexed => pageCount > 0 && indexedPages >= pageCount;
+
+  /// 색인은 끝났는데 글자가 하나도 없는 문서(스캔본 등). 검색되지 않는다.
+  bool get isScanned => isIndexed && textPages == 0;
 }
 
 /// 폴더 이름을 쓸 수 없을 때(비었거나, 너무 길거나, 이미 있거나, 기본 폴더일 때).
@@ -58,8 +66,9 @@ class PdfLibrary {
 
   List<PdfDoc> documents() {
     final rows = _appDb.db.select(
-      'SELECT id, title, file_path, page_count, indexed_pages, folder_id '
-      'FROM document ORDER BY id DESC',
+      'SELECT id, title, file_path, page_count, indexed_pages, folder_id, '
+      '(SELECT COUNT(DISTINCT page_no) FROM chunk WHERE chunk.doc_id = document.id) '
+      'AS text_pages FROM document ORDER BY id DESC',
     );
     return [
       for (final r in rows)
@@ -70,6 +79,7 @@ class PdfLibrary {
           pageCount: r['page_count'] as int,
           indexedPages: r['indexed_pages'] as int,
           folderId: r['folder_id'] as int,
+          textPages: r['text_pages'] as int,
         ),
     ];
   }
@@ -187,6 +197,7 @@ class PdfLibrary {
     String? title,
     int? folderId,
     ProgressCallback? onProgress,
+    PdfPasswordProvider? passwordProvider,
   }) async {
     // 같은 이름의 파일끼리 덮어쓰지 않도록 가져올 때마다 하위 폴더를 만든다.
     final dir = Directory(
@@ -230,6 +241,7 @@ class PdfLibrary {
         title: title,
         folderId: folderId,
         onProgress: onProgress,
+        passwordProvider: passwordProvider,
       );
     } catch (_) {
       // 열 수 없는 PDF였다면 반쯤 만들어진 문서를 남기지 않는다.
@@ -246,8 +258,15 @@ class PdfLibrary {
   }
 
   /// 중단된 색인을 이어서 진행한다.
-  Future<void> resume(PdfDoc doc, {ProgressCallback? onProgress}) =>
-      _indexer.register(doc.filePath, onProgress: onProgress);
+  Future<void> resume(
+    PdfDoc doc, {
+    ProgressCallback? onProgress,
+    PdfPasswordProvider? passwordProvider,
+  }) => _indexer.register(
+    doc.filePath,
+    onProgress: onProgress,
+    passwordProvider: passwordProvider,
+  );
 
   /// 문서와 그 청크, 보관 중인 파일을 지운다.
   Future<void> remove(PdfDoc doc) async {

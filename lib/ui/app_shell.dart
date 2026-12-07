@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import '../ai/claude_client.dart';
 import '../ai/provider.dart';
@@ -48,14 +49,15 @@ class AppShell extends StatefulWidget {
   /// 기본 대학요람을 넣는다. null이면 넣지 않는다(테스트).
   final HandbookSeeder? seeder;
 
-  /// 선택한 제공자와 키로 LLM 클라이언트를 만든다. 테스트에서 가짜로 바꾼다.
-  final JsonModel Function(AiProvider provider, String apiKey) modelFor;
+  /// 선택한 제공자, 키, 모델로 LLM 클라이언트를 만든다. 테스트에서 가짜로 바꾼다.
+  final JsonModel Function(AiProvider provider, String apiKey, String model)
+  modelFor;
 
   /// 설정에서 키가 맞는지 확인한다. 테스트에서 가짜로 바꾼다.
   final KeyVerifier verifyKey;
 
-  static JsonModel _client(AiProvider provider, String apiKey) =>
-      provider.client(apiKey);
+  static JsonModel _client(AiProvider provider, String apiKey, String model) =>
+      provider.client(apiKey, model);
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -185,13 +187,28 @@ class _AppShellState extends State<AppShell> {
         file.readAsByteStream(),
         folderId: folder.id,
         onProgress: onProgress,
+        passwordProvider: _passwordProvider(file.name),
       ),
     );
   }
 
   Future<void> _resume(PdfDoc doc) => _runIndexJob(doc.title, (onProgress) {
-    return widget.library.resume(doc, onProgress: onProgress);
+    return widget.library.resume(
+      doc,
+      onProgress: onProgress,
+      passwordProvider: _passwordProvider(doc.title),
+    );
   });
+
+  /// pdfrx가 암호를 요구할 때마다 묻는다. 취소하면 null이 되어 열지 않는다.
+  PdfPasswordProvider _passwordProvider(String fileName) {
+    var tries = 0;
+    return () async {
+      if (!mounted) return null;
+      final v = await askPdfPassword(context, fileName, retry: tries++ > 0);
+      return v;
+    };
+  }
 
   Future<void> _runIndexJob(
     String title,
@@ -215,6 +232,8 @@ class _AppShellState extends State<AppShell> {
         });
       });
       _showMessage("'$title' 색인을 마쳤습니다.");
+    } on PdfPasswordException {
+      _showMessage("'$title'은(는) 암호가 맞지 않거나 입력하지 않아 열 수 없습니다.");
     } catch (e) {
       _showMessage("'$title'을(를) 색인하지 못했습니다. PDF 파일이 맞는지 확인해 주세요.");
     } finally {
@@ -310,8 +329,14 @@ class _AppShellState extends State<AppShell> {
     await _pushResult(question, run: _runner(key, question));
   }
 
+  /// 지금 제공자의 키와 설정에서 고른 모델로 클라이언트를 만든다.
+  JsonModel _modelFor(String key) {
+    final p = widget.store.provider;
+    return widget.modelFor(p, key, widget.store.modelFor(p).id);
+  }
+
   StructuredSearch _search(String key) => StructuredSearch(
-    model: widget.modelFor(widget.store.provider, key),
+    model: _modelFor(key),
     appDb: widget.appDb,
     engine: widget.engine,
     store: widget.store,
@@ -379,7 +404,7 @@ class _AppShellState extends State<AppShell> {
   Future<void> _quiz(String title, List<QuizTarget> targets) async {
     final key = widget.store.apiKey;
     final maker = QuizMaker(
-      model: key == null ? null : widget.modelFor(widget.store.provider, key),
+      model: key == null ? null : _modelFor(key),
       appDb: widget.appDb,
       engine: widget.engine,
       store: widget.store,

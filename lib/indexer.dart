@@ -19,17 +19,23 @@ class PdfIndexer {
 
   /// PDF를 등록(또는 이어서 인덱싱)하고 document id를 반환한다.
   /// [title], [folderId]는 [upsertDocument]와 같다.
+  /// 암호가 걸린 PDF는 [passwordProvider]가 준 암호로 연다.
+  /// 암호가 필요한데 주지 않았거나 맞지 않으면 [PdfPasswordException]이 난다.
   Future<int> register(
     String path, {
     String? title,
     int? folderId,
     ProgressCallback? onProgress,
+    PdfPasswordProvider? passwordProvider,
   }) async {
     final db = _appDb.db;
     final hash = (await sha1.bind(File(path).openRead()).first).toString();
     final docId = upsertDocument(path, hash, title: title, folderId: folderId);
 
-    final doc = await PdfDocument.openFile(path);
+    final doc = await PdfDocument.openFile(
+      path,
+      passwordProvider: passwordProvider,
+    );
     try {
       final total = doc.pages.length;
       db.execute('UPDATE document SET page_count = ? WHERE id = ?', [

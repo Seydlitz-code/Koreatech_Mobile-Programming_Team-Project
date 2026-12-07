@@ -3,6 +3,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../library.dart';
 import '../search.dart';
+import 'common.dart';
 
 /// PDF를 [initialPage]부터 보여 주고, [terms]가 있으면 페이지 위에 강조한다.
 class ViewerPage extends StatefulWidget {
@@ -40,6 +41,13 @@ class _ViewerPageState extends State<ViewerPage> {
     if (mounted) setState(() {});
   }
 
+  /// pdfrx가 암호를 요구할 때마다 부른다(틀리면 다시 부른다). null이면 열지 않는다.
+  var _tries = 0;
+  Future<String?> _passwordProvider() async {
+    if (!mounted) return null;
+    return askPdfPassword(context, widget.doc.title, retry: _tries++ > 0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final total = widget.doc.pageCount;
@@ -63,6 +71,8 @@ class _ViewerPageState extends State<ViewerPage> {
         widget.doc.filePath,
         controller: _controller,
         initialPageNumber: widget.initialPage,
+        // 암호가 걸린 PDF는 열 때 암호를 묻는다. 취소하면 오류 안내가 뜬다.
+        passwordProvider: _passwordProvider,
         params: PdfViewerParams(
           onViewerReady: (document, controller) {
             final pattern = SearchEngine.spacingTolerantPattern(widget.terms);

@@ -223,6 +223,10 @@ class AppStore {
   String? get apiKey => keyFor(provider);
   set apiKey(String? v) => setKey(provider, v);
 
+  /// 제공자별로 고른 모델. 저장된 게 없으면 기본 모델.
+  AiModel modelFor(AiProvider p) => p.modelById(_get(p.modelSettingKey));
+  void setModel(AiProvider p, AiModel m) => _set(p.modelSettingKey, m.id);
+
   /// 다른 서비스가 쓰는 설정 값(예: 기본 대학요람을 넣었는지).
   String? setting(String key) => _get(key);
   void setSetting(String key, String? value) => _set(key, value);

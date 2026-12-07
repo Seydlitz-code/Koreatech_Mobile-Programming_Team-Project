@@ -694,6 +694,81 @@ class ErrorCard extends StatelessWidget {
   }
 }
 
+/// 암호 PDF의 암호를 묻는다. 취소하면 null.
+/// pdfrx는 암호가 틀리면 같은 함수를 다시 부르므로 [retry]로 틀렸다는 안내를 띄운다.
+Future<String?> askPdfPassword(
+  BuildContext context,
+  String fileName, {
+  bool retry = false,
+}) => showDialog<String>(
+  context: context,
+  builder: (_) => _PasswordDialog(fileName: fileName, retry: retry),
+);
+
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({required this.fileName, required this.retry});
+
+  final String fileName;
+  final bool retry;
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final v = _controller.text;
+    if (v.isEmpty) return;
+    Navigator.pop(context, v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('PDF 암호'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("'${widget.fileName}'은(는) 암호가 걸려 있어요."),
+          if (widget.retry) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              '암호가 맞지 않아요. 다시 입력해 주세요.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: AppSpace.md),
+          TextField(
+            controller: _controller,
+            obscureText: true,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(labelText: '암호'),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('취소'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('확인')),
+      ],
+    );
+  }
+}
+
 /// 상태 띠(사용 중 제공자, 검증 결과, 퀴즈 정답 여부).
 class StatusBand extends StatelessWidget {
   const StatusBand({

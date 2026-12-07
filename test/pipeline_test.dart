@@ -527,6 +527,28 @@ void main() {
       expect(sent.headers.containsKey('anthropic-beta'), isFalse);
     });
 
+    test('Haiku를 고른 구조화 호출에는 fallback을 보내지 않는다', () async {
+      late http.Request sent;
+      final client = ClaudeClient(
+        apiKey: 'k',
+        model: 'claude-haiku-5-5',
+        httpClient: MockClient((req) async {
+          sent = req;
+          return http.Response(ok, 200);
+        }),
+      );
+      await client.complete(
+        system: 's',
+        user: 'u',
+        schema: const {},
+        effort: 'low',
+      );
+      final body = jsonDecode(sent.body) as Map;
+      expect(body['model'], 'claude-haiku-5-5');
+      expect(body.containsKey('fallbacks'), isFalse);
+      expect(sent.headers.containsKey('anthropic-beta'), isFalse);
+    });
+
     test('일시 오류(529)는 한 번 다시 시도한다', () async {
       var n = 0;
       final client = ClaudeClient(
@@ -689,6 +711,63 @@ void main() {
       );
       expect(cp.isEmpty, isTrue);
       expect(cp.next, Stage.intent);
+    });
+
+    test('자료에 없는 학과를 물으면 구조화하지 않고 멈춘다', () async {
+      final doc = addDoc('대학요람 2021', ['전기공학전공 졸업요건 총 130학점']);
+      final model = FakeModel([
+        {
+          'intent': 'plan',
+          'structure': 'plan',
+          'title': '우주공학과 졸업요건',
+          'queries': ['졸업요건'],
+          'use_course_records': false,
+          'subject': '우주공학과',
+        },
+        roadmapJson(),
+      ]);
+
+      await expectLater(
+        StructuredSearch(
+          model: model,
+          appDb: appDb,
+          engine: engine,
+          store: store,
+        ).run('우주공학과 졸업 요건 알려줘', [doc]),
+        throwsA(
+          isA<PipelineException>().having(
+            (e) => e.message,
+            'message',
+            contains('우주공학과'),
+          ),
+        ),
+      );
+      expect(model.calls.length, 1); // 의도 분석만 하고 멈췄다
+    });
+
+    test('학과 이름의 꼬리(학과·전공)를 떼고 자료에서 찾는다', () async {
+      final doc = addDoc('대학요람 2021', ['전기공학전공 졸업요건 총 130학점']);
+      final model = FakeModel([
+        {
+          'intent': 'plan',
+          'structure': 'plan',
+          'title': '전기공학과 졸업요건',
+          'queries': ['졸업요건'],
+          'use_course_records': false,
+          'subject': '전기공학과',
+        },
+        roadmapJson(),
+      ]);
+
+      final result = await StructuredSearch(
+        model: model,
+        appDb: appDb,
+        engine: engine,
+        store: store,
+      ).run('전기공학과 졸업 요건?', [doc]);
+
+      expect(result.kind, StructureKind.roadmap);
+      expect(model.calls.length, 2);
     });
 
     test('의도 분석 → 검색 → 구조화 순서로 진행하고 근거 조각을 넘긴다', () async {

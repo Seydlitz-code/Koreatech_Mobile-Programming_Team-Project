@@ -48,6 +48,19 @@ void main() {
     expect(library.documents().single.isIndexed, isFalse);
   });
 
+  test('색인은 끝났지만 글자가 한 쪽도 없으면 스캔본으로 표시한다', () {
+    insertDoc('/a/scan.pdf', pages: 2, indexed: 2);
+    insertDoc('/a/text.pdf', pages: 2, indexed: 2);
+    appDb.db.execute(
+      'INSERT INTO chunk (doc_id, page_no, text, compact) '
+      "SELECT id, 1, '본문', '본문' FROM document WHERE title = 'text'",
+    );
+
+    final docs = {for (final d in library.documents()) d.title: d};
+    expect(docs['scan']!.isScanned, isTrue);
+    expect(docs['text']!.isScanned, isFalse);
+  });
+
   test('remove()는 보관 폴더의 사본과 청크까지 지운다', () async {
     final dir = await Directory(p.join(storage.path, '1')).create();
     final file = await File(p.join(dir.path, 'a.pdf')).writeAsString('pdf');

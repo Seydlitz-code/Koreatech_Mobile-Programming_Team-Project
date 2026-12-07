@@ -3,6 +3,13 @@ import 'package:http/http.dart' as http;
 import 'claude_client.dart';
 import 'openai_client.dart';
 
+/// 제공자가 제공하는 모델 하나. [id]는 API에 보내는 모델 이름.
+class AiModel {
+  const AiModel(this.id, this.name);
+  final String id;
+  final String name;
+}
+
 /// 질문 처리에 쓰는 AI 제공자.
 enum AiProvider {
   anthropic('Anthropic', 'Claude', 'anthropic_api_key'),
@@ -15,10 +22,33 @@ enum AiProvider {
   /// 설정 테이블에 키를 저장하는 이름.
   final String settingKey;
 
-  /// 이 제공자의 키로 모델 클라이언트를 만든다.
-  JsonModel client(String apiKey) => switch (this) {
-    anthropic => ClaudeClient(apiKey: apiKey),
-    openai => OpenAiClient(apiKey: apiKey),
+  /// 고를 수 있는 모델. 첫 번째가 기본이다.
+  List<AiModel> get models => switch (this) {
+    anthropic => const [
+      AiModel('claude-haiku-5-5', 'Claude Haiku 5.5'),
+      AiModel('claude-opus-5-5', 'Claude Opus 5.5'),
+    ],
+    openai => const [
+      AiModel('gpt-6-luna', 'GPT-6 Luna'),
+      AiModel('gpt-6.2-sol', 'GPT-6.2 Sol'),
+      AiModel('gpt-6.2-astra', 'GPT-6.2 Astra'),
+    ],
+  };
+
+  AiModel get defaultModel => models.first;
+
+  /// 저장된 모델 ID를 목록에서 찾는다. 없거나 옛 값이면 기본 모델.
+  AiModel modelById(String? id) =>
+      models.where((m) => m.id == id).firstOrNull ?? defaultModel;
+
+  /// 설정 테이블에 고른 모델을 저장하는 이름.
+  String get modelSettingKey => '${name}_model';
+
+  /// 이 제공자의 키와 고른 모델로 모델 클라이언트를 만든다.
+  JsonModel client(String apiKey, String model) => switch (this) {
+    anthropic => ClaudeClient(apiKey: apiKey, model: model),
+    // 의도 분류도 같은 모델을 써서 고른 모델이 전부 적용되게 한다.
+    openai => OpenAiClient(apiKey: apiKey, model: model, fastModel: model),
   };
 }
 

@@ -234,6 +234,21 @@ void main() {
       expect(engine.search('공학 융합계열', docId: d2).map((h) => h.docId), [d2]);
     });
 
+    test('docIds를 주면 그 문서들에서만 찾고, 비어 있으면 아무것도 찾지 않는다', () {
+      final d1 = indexer.upsertDocument('/a.pdf', 'h1');
+      final d2 = indexer.upsertDocument('/b.pdf', 'h2');
+      final d3 = indexer.upsertDocument('/c.pdf', 'h3');
+      for (final d in [d1, d2, d3]) {
+        addChunk(d, 1, '공학 융합계열');
+      }
+
+      expect(
+        engine.search('공학 융합계열', docIds: [d1, d3]).map((h) => h.docId).toSet(),
+        {d1, d3},
+      );
+      expect(engine.search('공학 융합계열', docIds: const []), isEmpty);
+    });
+
     test('folderId를 주면 그 폴더의 문서에서만 찾는다', () {
       final courseFolder = addFolder('모바일프로그래밍');
       final lecture = indexer.upsertDocument('/a.pdf', 'h1');

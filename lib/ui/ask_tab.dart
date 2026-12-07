@@ -1,15 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/structure.dart';
+import '../db.dart';
 import '../library.dart';
 import '../store.dart';
 import 'common.dart';
+import 'scope_picker.dart';
 
 /// 홈 탭: 질문 입력, 자주 하는 질문, 자료함 요약, 최근 만든 지도.
 class AskTab extends StatefulWidget {
   const AskTab({
     super.key,
     required this.docs,
+    required this.folders,
     required this.recent,
     required this.onAsk,
     required this.onOpenMap,
@@ -18,8 +21,13 @@ class AskTab extends StatefulWidget {
   });
 
   final List<PdfDoc> docs;
+
+  /// 자료함의 모든 폴더(검색 범위 고르기).
+  final List<DocFolder> folders;
   final List<SavedMap> recent;
-  final void Function(String question) onAsk;
+
+  /// 질문과 찾을 범위의 문서를 넘긴다.
+  final void Function(String question, List<PdfDoc> docs) onAsk;
   final void Function(SavedMap map) onOpenMap;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenDocs;
@@ -39,6 +47,23 @@ class AskTab extends StatefulWidget {
 class _AskTabState extends State<AskTab> {
   final _query = TextEditingController();
 
+  /// AI가 근거를 찾을 폴더와 파일.
+  SearchScope _scope = SearchScope.all;
+
+  @override
+  void didUpdateWidget(AskTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.docs, widget.docs) ||
+        !identical(oldWidget.folders, widget.folders)) {
+      _scope = _scope.fitTo(widget.docs, widget.folders);
+    }
+  }
+
+  List<PdfDoc> get _scoped => _scope.docsIn(widget.docs);
+
+  /// 범위 안에서 색인이 끝난 문서 수.
+  int get _ready => _scoped.where((d) => d.isIndexed).length;
+
   @override
   void dispose() {
     _query.dispose();
@@ -47,8 +72,8 @@ class _AskTabState extends State<AskTab> {
 
   void _submit() {
     final q = _query.text.trim();
-    if (q.isEmpty) return;
-    widget.onAsk(q);
+    if (q.isEmpty || (widget.docs.isNotEmpty && _ready == 0)) return;
+    widget.onAsk(q, _scoped);
   }
 
   void _pick(String q) => setState(() {
@@ -60,8 +85,10 @@ class _AskTabState extends State<AskTab> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final ready = widget.docs.where((d) => d.isIndexed).length;
-    final canSend = _query.text.trim().isNotEmpty;
+    final ready = _ready;
+    // 범위에 찾을 자료가 없으면 보내지 않는다(자료가 아예 없으면 보내서 안내를 받는다).
+    final emptyScope = widget.docs.isNotEmpty && ready == 0;
+    final canSend = _query.text.trim().isNotEmpty && !emptyScope;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.screen,
@@ -128,8 +155,12 @@ class _AskTabState extends State<AskTab> {
                 children: [
                   const SizedBox(width: 10),
                   StatusPill(
-                    widget.docs.isEmpty ? '등록된 자료 없음' : '자료 $ready개에서 찾기',
-                    tone: widget.docs.isEmpty
+                    widget.docs.isEmpty
+                        ? '등록된 자료 없음'
+                        : emptyScope
+                        ? '고른 범위에 자료 없음'
+                        : '자료 $ready개에서 찾기',
+                    tone: widget.docs.isEmpty || emptyScope
                         ? PillTone.warn
                         : PillTone.primary,
                     icon: Icons.description_outlined,
@@ -149,6 +180,15 @@ class _AskTabState extends State<AskTab> {
             ],
           ),
         ),
+        if (widget.docs.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.md),
+          ScopePicker(
+            docs: widget.docs,
+            folders: widget.folders,
+            scope: _scope,
+            onChanged: (s) => setState(() => _scope = s),
+          ),
+        ],
         const SizedBox(height: AppSpace.xxl),
         const SectionTitle('자주 하는 질문'),
         SizedBox(

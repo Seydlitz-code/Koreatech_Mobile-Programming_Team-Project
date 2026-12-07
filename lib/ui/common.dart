@@ -247,27 +247,34 @@ class EmptyState extends StatelessWidget {
     final cs = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: cs.primaryContainer,
-              shape: BoxShape.circle,
+      // 목록 밖(예: Scaffold body)에 바로 놓여도 가운데 오도록 가로를 채운다.
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: cs.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 30, color: cs.onPrimaryContainer),
             ),
-            child: Icon(icon, size: 30, color: cs.onPrimaryContainer),
-          ),
-          const SizedBox(height: AppSpace.lg),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: cs.onSurfaceVariant,
+            const SizedBox(height: AppSpace.lg),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
             ),
-          ),
-          if (action != null) ...[const SizedBox(height: AppSpace.xl), action!],
-        ],
+            if (action != null) ...[
+              const SizedBox(height: AppSpace.xl),
+              action!,
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -40,6 +40,9 @@ class ScriptedModel implements JsonModel {
   final Completer<void>? gate;
   var calls = 0;
 
+  /// 호출마다 받은 사용자 프롬프트.
+  final users = <String>[];
+
   @override
   Future<Map<String, Object?>> complete({
     required String system,
@@ -49,6 +52,7 @@ class ScriptedModel implements JsonModel {
     bool fast = false,
   }) async {
     final i = calls++;
+    users.add(user);
     if (i == gateAt) await gate!.future;
     final next = script[i];
     if (next is Exception) throw next;
@@ -513,6 +517,56 @@ void main() {
       expect(store.maps(), isEmpty);
     });
 
+    testWidgets('AI 검색도 고른 파일에서만 근거를 찾는다', (tester) async {
+      addDoc('고른 강의', ['경사하강법에서 학습률은 보폭이다']);
+      addDoc('다른 강의', ['학습률 학습률 학습률 다른 과목']);
+      store.apiKey = 'k';
+      final scripted = ScriptedModel([plan('process', 'flow'), flow('학습률')]);
+      await tester.pumpWidget(app(override: scripted));
+      expect(find.text('자료 2개에서 찾기'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('fileFilter')));
+      await tester.tap(find.byKey(const Key('fileFilter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxListTile, '고른 강의'));
+      await tester.pump();
+      await tester.tap(find.text('1개 파일에서 찾기'));
+      await tester.pumpAndSettle();
+      expect(find.text('자료 1개에서 찾기', skipOffstage: false), findsOneWidget);
+
+      // 홈 화면 맨 위의 입력창으로 다시 올라간다.
+      await tester.drag(
+        find.byType(ListView).hitTestable().first,
+        const Offset(0, 1000),
+      );
+      await tester.pumpAndSettle();
+      await ask(tester, '학습률이 왜 중요해?');
+
+      expect(find.text('학습률'), findsWidgets);
+      // 의도 분석에는 고른 자료 목록만, 구조화에는 고른 자료의 근거만 넘긴다.
+      expect(scripted.users[0], contains('고른 강의'));
+      expect(scripted.users[0], isNot(contains('다른 강의')));
+      expect(scripted.users[1], contains('보폭'));
+      expect(scripted.users[1], isNot(contains('다른 과목')));
+    });
+
+    testWidgets('고른 범위에 색인된 자료가 없으면 질문을 보내지 않는다', (tester) async {
+      addDoc('강의', ['학습률']);
+      await tester.pumpWidget(app());
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, '대학요람').first);
+      await tester.tap(find.widgetWithText(ChoiceChip, '대학요람').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('고른 범위에 자료 없음'), findsOneWidget);
+      await tester.ensureVisible(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), '학습률');
+      await tester.pump();
+      final send = tester.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.arrow_upward),
+      );
+      expect(send.onPressed, isNull);
+    });
+
     testWidgets('연결이 끊기면 이어서 다시 시도로 끊긴 단계부터 진행한다', (tester) async {
       addDoc('강의', ['생명주기 순서는 onCreate 다음 onStart, 학습률']);
       store.apiKey = 'k';
@@ -657,6 +711,12 @@ void main() {
 
     Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
     Finder tile(String label) => find.widgetWithText(ListTile, label);
+
+    /// 파일 고르기 시트에서 고른 파일을 적용한다.
+    Future<void> apply(WidgetTester tester) async {
+      await tester.tap(find.textContaining('파일에서 찾기'));
+      await tester.pumpAndSettle();
+    }
 
     void narrow(WidgetTester tester) {
       tester.view.physicalSize = const Size(320, 640);
@@ -969,6 +1029,7 @@ void main() {
       expect(tile('머신러닝 3주차'), findsNothing);
       await tester.tap(tile('액티비티 생명주기'));
       await tester.pumpAndSettle();
+      await apply(tester);
       expect(find.text('검색 결과 1건'), findsOneWidget);
 
       await tester.tap(chip('전체'));
@@ -1020,6 +1081,41 @@ void main() {
       expect(find.text('검색 결과 2건'), findsOneWidget);
     });
 
+    testWidgets('검색할 파일을 여러 개 골라 그 파일들에서만 찾는다', (tester) async {
+      addDoc('2025학년도 대학요람', ['졸업 이수 학점은 130학점'], folder: handbook());
+      addDoc('2026학년도 대학요람', ['졸업 이수 학점은 134학점'], folder: handbook());
+      addDoc('머신러닝 3주차', ['이 과목의 졸업 이수 학점 반영']);
+      await tester.pumpWidget(app());
+      await search(tester, '졸업 이수 학점');
+      final fileChip = find.byKey(const Key('fileFilter')).hitTestable();
+      expect(find.text('검색 결과 3건'), findsOneWidget);
+
+      await tester.tap(fileChip);
+      await tester.pumpAndSettle();
+      await tester.tap(tile('2025학년도 대학요람'));
+      await tester.pump();
+      await tester.tap(tile('머신러닝 3주차'));
+      await tester.pump();
+      expect(find.text('2개 파일에서 찾기'), findsOneWidget);
+      await apply(tester);
+
+      expect(
+        find.descendant(of: fileChip, matching: find.text('파일 2개')),
+        findsOneWidget,
+      );
+      expect(find.text('검색 결과 2건'), findsOneWidget);
+      expect(find.textContaining('134학점', findRichText: true), findsNothing);
+
+      // 고른 파일이 하나만 있는 폴더로 바꾸면 그 파일만 남는다.
+      await tester.tap(chip('대학요람').hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: fileChip, matching: find.text('2025학년도 대학요람')),
+        findsOneWidget,
+      );
+      expect(find.text('검색 결과 1건'), findsOneWidget);
+    });
+
     testWidgets('검색할 파일을 고르면 그 파일에서만 찾는다', (tester) async {
       addDoc('2025학년도 대학요람', ['졸업 이수 학점은 130학점'], folder: handbook());
       addDoc('2026학년도 대학요람', ['졸업 이수 학점은 134학점'], folder: handbook());
@@ -1045,6 +1141,7 @@ void main() {
 
       await tester.tap(tile('2025학년도 대학요람'));
       await tester.pumpAndSettle();
+      await apply(tester);
       expect(
         find.descendant(of: fileChip, matching: find.text('2025학년도 대학요람')),
         findsOneWidget,
@@ -1070,6 +1167,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(tile('2026학년도 대학요람'));
       await tester.pumpAndSettle();
+      await apply(tester);
       expect(find.text('검색 결과 1건'), findsOneWidget);
       await tester.tap(fileChip);
       await tester.pumpAndSettle();
@@ -1144,6 +1242,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(tile(long));
       await tester.pumpAndSettle();
+      await apply(tester);
       expect(find.text('검색 결과 1건'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

@@ -1007,6 +1007,24 @@ void main() {
       });
     });
 
+    test('고른 문서가 점수가 낮아도 범위 밖 문서에 밀려 빠지지 않는다', () {
+      // 범위 밖 문서들이 검색어를 더 많이 담고 있어 전체에서 찾으면 상위를 다 차지한다.
+      for (var i = 0; i < 8; i++) {
+        addDoc('다른 강의 $i', ['학습률 학습률 학습률 학습률']);
+      }
+      final chosen = addDoc('고른 강의', ['경사하강법에서 학습률은 보폭이다']);
+      final s = StructuredSearch(
+        model: FakeModel(const []),
+        appDb: appDb,
+        engine: engine,
+        store: store,
+      );
+
+      final ex = s.retrieve(['학습률'], [chosen]);
+
+      expect(ex.map((e) => e.docTitle), ['고른 강의']);
+    });
+
     test('여러 단어 검색어가 실패하면 단어별로 다시 찾는다', () {
       final doc = addDoc('강의', ['경사하강법은 학습률이 중요하다']);
       final s = StructuredSearch(

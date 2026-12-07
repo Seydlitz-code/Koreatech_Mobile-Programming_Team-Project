@@ -248,7 +248,7 @@ class _AppShellState extends State<AppShell> {
     if (mounted) _reloadDocs();
   }
 
-    // 지도 삭제 확인 함수
+  // 지도 삭제 확인 함수
   Future<void> _confirmDeleteMap(SavedMap m) async {
     final ok = await showDialog<bool>(
       context: context,

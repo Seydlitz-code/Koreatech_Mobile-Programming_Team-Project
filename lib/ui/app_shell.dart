@@ -249,7 +249,7 @@ class _AppShellState extends State<AppShell> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('문서 삭제'),
-        content: Text("'${doc.title}'와(과) 색인 데이터를 삭제할까요?"),
+        content: Text("'${doc.title}'을(를) 휴지통으로 옮길까요? 설정의 휴지통에서 되돌릴 수 있어요."),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -263,8 +263,11 @@ class _AppShellState extends State<AppShell> {
       ),
     );
     if (ok != true) return;
-    await widget.library.remove(doc);
-    if (mounted) _reloadDocs();
+    widget.library.moveToTrash(doc);
+    if (mounted) {
+      _reloadDocs();
+      _showMessage("'${doc.title}'을(를) 휴지통으로 옮겼습니다.");
+    }
   }
 
   // 지도 삭제 확인 함수
@@ -468,11 +471,15 @@ class _AppShellState extends State<AppShell> {
   Future<void> _openSettings() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            SettingsPage(store: widget.store, verify: widget.verifyKey),
+        builder: (_) => SettingsPage(
+          store: widget.store,
+          library: widget.library,
+          verify: widget.verifyKey,
+        ),
       ),
     );
-    if (mounted) setState(() {});
+    // 휴지통에서 복원했을 수 있으니 문서 목록을 새로 읽는다.
+    if (mounted) _reloadDocs();
   }
 
   @override

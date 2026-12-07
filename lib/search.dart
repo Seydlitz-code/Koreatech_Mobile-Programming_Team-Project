@@ -85,8 +85,9 @@ class SearchEngine {
     int? docId,
     int? folderId,
   ) {
-    // 문서·폴더 조건. 두 조회 모두 chunk를 c로 부른다.
+    // 문서·폴더 조건. 두 조회 모두 chunk를 c로 부른다. 휴지통 문서는 항상 뺀다.
     final scope =
+        ' AND c.doc_id IN (SELECT id FROM document WHERE deleted_at IS NULL)'
         '${docId != null ? ' AND c.doc_id = ?' : ''}'
         '${folderId != null ? ' AND c.doc_id IN (SELECT id FROM document WHERE folder_id = ?)' : ''}';
     final scopeArgs = [?docId, ?folderId];

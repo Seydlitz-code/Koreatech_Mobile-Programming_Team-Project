@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:typed_data';
 
 import 'db.dart';
@@ -80,7 +80,7 @@ class HandbookSeeder {
   /// 아직 넣지 않았거나 색인이 덜 끝난 요람.
   List<BundledHandbook> pending() {
     final seeded = _seeded();
-    final docs = {for (final d in library.documents()) d.id: d};
+    final docs = {for (final d in library.allDocuments()) d.id: d};
     return [
       for (final h in handbooks)
         if (!seeded.containsKey(h.asset) ||
@@ -92,7 +92,7 @@ class HandbookSeeder {
   /// 넣었지만 사용자가 지운 요람.
   List<BundledHandbook> deleted() {
     final seeded = _seeded();
-    final ids = {for (final d in library.documents()) d.id};
+    final ids = {for (final d in library.allDocuments()) d.id};
     return [
       for (final h in handbooks)
         if (seeded[h.asset] case final id? when !ids.contains(id)) h,
@@ -127,7 +127,7 @@ class HandbookSeeder {
         try {
           final seeded = _seeded();
           final doc = library
-              .documents()
+              .allDocuments()
               .where((d) => d.id == seeded[h.asset])
               .firstOrNull;
           if (doc != null) {

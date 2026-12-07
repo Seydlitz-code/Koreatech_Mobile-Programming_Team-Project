@@ -1,17 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/provider.dart';
+import '../library.dart';
 import '../store.dart';
 import 'common.dart';
 import 'courses_page.dart';
+import 'trash_page.dart';
 
-/// 설정: AI 제공자와 API 키, 내 이수 내역.
+/// 설정 메뉴. 각 항목을 누르면 그 설정 화면이 열린다.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.store, this.verify = verifyKey});
+  const SettingsPage({
+    super.key,
+    required this.store,
+    required this.library,
+    this.verify = verifyKey,
+  });
 
   final AppStore store;
+  final PdfLibrary library;
 
-  /// 키 검사. 테스트에서 가짜로 바꾼다.
+  /// 키 검사. AI 키 입력 화면으로 넘긴다. 테스트에서 가짜로 바꾼다.
   final KeyVerifier verify;
 
   @override
@@ -19,6 +27,127 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  /// 메뉴 화면을 떠났다 돌아오면 요약 문구(키 상태, 과목 수, 휴지통 수)를 다시 읽는다.
+  Future<void> _open(Widget page) async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => page));
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final store = widget.store;
+    final active = store.provider;
+    final keyText = store.apiKey == null
+        ? '키가 없습니다'
+        : '${active.label} · ${store.modelFor(active).name} 사용 중';
+    final trashCount = widget.library.trashed().length;
+    return Scaffold(
+      appBar: AppBar(title: const Text('설정')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.screen,
+          AppSpace.sm,
+          AppSpace.screen,
+          AppSpace.section,
+        ),
+        children: [
+          GroupCard(
+            children: [
+              _MenuTile(
+                key: const Key('menuAi'),
+                icon: Icons.key_outlined,
+                title: 'AI 키 입력',
+                subtitle: keyText,
+                onTap: () =>
+                    _open(AiSettingsPage(store: store, verify: widget.verify)),
+              ),
+              _MenuTile(
+                key: const Key('menuCourses'),
+                icon: Icons.school_outlined,
+                title: '학업 정보',
+                subtitle:
+                    '들은 과목과 성적 ${store.courses().length}개 · 로드맵과 수강 계획에 쓰입니다',
+                onTap: () => _open(CoursesPage(store: store)),
+              ),
+              _MenuTile(
+                key: const Key('menuTrash'),
+                icon: Icons.delete_outline,
+                title: '휴지통',
+                subtitle: trashCount == 0
+                    ? '삭제한 문서가 없습니다'
+                    : '삭제한 문서 $trashCount개 · 복원하거나 영구 삭제할 수 있어요',
+                onTap: () => _open(TrashPage(library: widget.library)),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Text(
+            '항목을 누르면 설정 화면이 열립니다.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 설정 메뉴 한 줄: 아이콘, 제목, 요약, 화살표.
+class _MenuTile extends StatelessWidget {
+  const _MenuTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListTile(
+      leading: IconTile(icon),
+      title: Text(title, style: theme.textTheme.titleSmall),
+      subtitle: Text(
+        subtitle,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
+}
+
+/// AI 키 입력 화면: 제공자 선택, API 키 입력과 확인, 모델 선택.
+class AiSettingsPage extends StatefulWidget {
+  const AiSettingsPage({
+    super.key,
+    required this.store,
+    this.verify = verifyKey,
+  });
+
+  final AppStore store;
+
+  /// 키 검사. 테스트에서 가짜로 바꾼다.
+  final KeyVerifier verify;
+
+  @override
+  State<AiSettingsPage> createState() => _AiSettingsPageState();
+}
+
+class _AiSettingsPageState extends State<AiSettingsPage> {
   late AiProvider _selected = widget.store.provider;
   late final _key = TextEditingController(
     text: widget.store.keyFor(_selected) ?? '',
@@ -222,32 +351,6 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ],
-          const SizedBox(height: AppSpace.section),
-          Text('학업 정보', style: theme.textTheme.titleSmall),
-          const SizedBox(height: AppSpace.sm),
-          GroupCard(
-            children: [
-              ListTile(
-                leading: const IconTile(Icons.school_outlined),
-                title: Text('내 이수 내역', style: theme.textTheme.titleSmall),
-                subtitle: Text(
-                  '들은 과목과 성적 ${widget.store.courses().length}개 · 로드맵과 수강 계획에 쓰입니다',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CoursesPage(store: widget.store),
-                    ),
-                  );
-                  if (mounted) setState(() {});
-                },
-              ),
-            ],
-          ),
         ],
       ),
     );

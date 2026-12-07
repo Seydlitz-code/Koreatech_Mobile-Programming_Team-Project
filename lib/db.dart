@@ -112,6 +112,10 @@ class AppDb {
         'ALTER TABLE document ADD COLUMN folder_id INTEGER REFERENCES folder(id)',
       );
     }
+    // 휴지통: 값이 있으면 삭제된 문서(복원 전까지 검색·목록에서 뺀다).
+    if (!has('deleted_at')) {
+      db.execute('ALTER TABLE document ADD COLUMN deleted_at INTEGER');
+    }
     if (has('folder')) {
       db.execute(
         'UPDATE document SET folder_id = '

@@ -317,8 +317,18 @@ class _AppShellState extends State<AppShell> {
     store: widget.store,
   );
 
-  StructureRunner _runner(String key, String question) =>
-      (onProgress) => _search(key).run(question, _docs, onProgress: onProgress);
+  StructureRunner _runner(String key, String question) {
+    final checkpoint = SearchCheckpoint();
+    final docs = _docs.toList();
+    final search = _search(key);
+
+    return (onProgress) => search.run(
+      question,
+      docs,
+      onProgress: onProgress,
+      checkpoint: checkpoint,
+    );
+  }
 
   Future<void> _openMap(SavedMap m) =>
       _pushResult(m.question, initial: m.structure);

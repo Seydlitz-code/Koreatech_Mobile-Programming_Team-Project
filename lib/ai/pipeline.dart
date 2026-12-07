@@ -108,6 +108,23 @@ class BaselineAnswer {
 }
 
 /// 질문 → (LLM) 의도·구조·검색어 → (로컬) 문서 검색 → (LLM) 구조화.
+/// AI 검색 단계별 중간 결과 저장
+class SearchCheckpoint {
+  SearchPlan? plan;
+  List<Excerpt>? candidates;
+  LearnerContext? learner;
+  List<Excerpt>? excerpts;
+  RerankOutcome? outcome;
+
+  void clear() {
+    plan = null;
+    candidates = null;
+    learner = null;
+    excerpts = null;
+    outcome = null;
+  }
+}
+
 class StructuredSearch {
   StructuredSearch({
     required this.model,
@@ -139,51 +156,83 @@ class StructuredSearch {
     String question,
     List<PdfDoc> docs, {
     void Function(Progress)? onProgress,
+    SearchCheckpoint? checkpoint,
   }) async {
+    final cp = checkpoint ?? SearchCheckpoint();
+
     final searchable = docs.where((d) => d.indexedPages > 0).toList();
+
     if (searchable.isEmpty) {
       throw PipelineException('먼저 자료함에 PDF를 등록해 주세요.');
     }
 
-    // 1~3. 의도 분석, 구조 설계, 검색 질의 생성(한 번의 호출)
-    onProgress?.call(const Progress(Stage.intent));
-    final plan = SearchPlan.fromJson(
-      await model.complete(
-        system: Prompts.planSystem,
-        user: Prompts.planUser(question, searchable),
-        schema: Schemas.plan,
-        effort: 'low',
-        fast: true, // 분류는 작은 모델로 충분하다
-      ),
-    );
+    // 1~3. 의도 분석, 구조 설계, 검색 질의 생성
+    if (cp.plan == null) {
+      onProgress?.call(const Progress(Stage.intent));
 
-    // 4. 문서 검색(로컬, FTS5 색인). 넓게 찾고 다음 단계에서 고른다.
-    onProgress?.call(Progress(Stage.retrieve, plan: plan));
-    final candidates = retrieve(
-      plan.queries,
-      searchable,
-      limit: candidateLimit,
-      perQuery: perQuery,
-      perWord: 5,
-    );
-    if (candidates.isEmpty) {
-      throw PipelineException('등록한 자료에서 관련 내용을 찾지 못했습니다. 다른 표현으로 물어보세요.');
+      cp.plan = SearchPlan.fromJson(
+        await model.complete(
+          system: Prompts.planSystem,
+          user: Prompts.planUser(question, searchable),
+          schema: Schemas.plan,
+          effort: 'low',
+          fast: true,
+        ),
+      );
     }
 
-    // 5. 근거 선별(작은 모델). 실패해도 점수 순으로 진행한다.
-    onProgress?.call(
-      Progress(Stage.rerank, plan: plan, found: candidates.length),
-    );
-    final learner = LearnerContext.of(store.checks(), [
+    final plan = cp.plan!;
+
+    // 4. 문서 검색 결과 재사용
+    if (cp.candidates == null) {
+      onProgress?.call(Progress(Stage.retrieve, plan: plan));
+
+      final found = retrieve(
+        plan.queries,
+        searchable,
+        limit: candidateLimit,
+        perQuery: perQuery,
+        perWord: 5,
+      );
+
+      if (found.isEmpty) {
+        throw PipelineException(
+          '등록한 자료에서 관련 내용을 찾지 못했습니다. '
+          '다른 표현으로 물어보세요.',
+        );
+      }
+
+      cp.candidates = found;
+    }
+
+    final candidates = cp.candidates!;
+
+    // 5. 근거 선별 결과 재사용
+    cp.learner ??= LearnerContext.of(store.checks(), [
       question,
       for (final c in candidates) c.text,
     ]);
-    final (excerpts, outcome) = await rerank(
-      question,
-      plan,
-      candidates,
-      unknown: learner.unknown,
-    );
+
+    final learner = cp.learner!;
+
+    if (cp.excerpts == null || cp.outcome == null) {
+      onProgress?.call(
+        Progress(Stage.rerank, plan: plan, found: candidates.length),
+      );
+
+      final (excerpts, outcome) = await rerank(
+        question,
+        plan,
+        candidates,
+        unknown: learner.unknown,
+      );
+
+      cp.excerpts = excerpts;
+      cp.outcome = outcome;
+    }
+
+    final excerpts = cp.excerpts!;
+    final outcome = cp.outcome!;
 
     // 6. 지식 구조화
     onProgress?.call(
@@ -195,6 +244,7 @@ class StructuredSearch {
         rerank: outcome,
       ),
     );
+
     final raw = await model.complete(
       system: Prompts.structureSystem,
       user: Prompts.structureUser(
@@ -207,22 +257,28 @@ class StructuredSearch {
       schema: Schemas.structure,
       effort: 'medium',
     );
+
     KnowledgeStructure result;
+
     try {
       result = KnowledgeStructure.fromJson(raw);
     } on Object {
       throw PipelineException('결과를 정리하지 못했습니다. 다시 시도해 주세요.');
     }
+
     if (result.nodes.isEmpty) {
       throw PipelineException('자료에서 구조로 정리할 내용을 찾지 못했습니다.');
     }
+
     result = verifyQuotes(result, candidates);
+
     if (result.kind == StructureKind.plan) {
       result = result.copyWith(
         metrics: courseMetrics(result.metrics, store.courses()),
       );
     }
 
+    // 7. 시각화
     onProgress?.call(
       Progress(
         Stage.render,
@@ -232,6 +288,10 @@ class StructuredSearch {
         rerank: outcome,
       ),
     );
+
+    // 정상 완료 시 임시 저장 데이터 초기화
+    cp.clear();
+
     return result;
   }
 

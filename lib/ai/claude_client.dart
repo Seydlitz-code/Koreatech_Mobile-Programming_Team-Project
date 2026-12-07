@@ -6,8 +6,12 @@ import 'http_retry.dart';
 
 /// Claude 호출이 실패했을 때. [message]는 사용자에게 그대로 보여 준다.
 class ClaudeException implements Exception {
-  ClaudeException(this.message);
+  ClaudeException(this.message, {this.connection = false});
   final String message;
+
+  /// 서버에 닿지 못한 실패(네트워크 끊김, 앱이 백그라운드로 가며 연결이 닫힘 등).
+  /// 같은 요청을 다시 보내면 될 수 있다.
+  final bool connection;
 
   @override
   String toString() => message;
@@ -90,7 +94,10 @@ class ClaudeClient implements JsonModel {
       retryDelay: retryDelay,
     );
     if (res == null) {
-      throw ClaudeException('서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.');
+      throw ClaudeException(
+        '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.',
+        connection: true,
+      );
     }
 
     final text = utf8.decode(res.bodyBytes);

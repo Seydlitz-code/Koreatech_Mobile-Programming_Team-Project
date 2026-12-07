@@ -547,6 +547,24 @@ void main() {
       expect(n, 2);
     });
 
+    test('서버에 닿지 못한 실패는 연결 오류로 표시한다', () async {
+      final down = ClaudeClient(
+        apiKey: 'k',
+        retryDelay: Duration.zero,
+        httpClient: MockClient((_) async => throw http.ClientException('끊김')),
+      );
+      await expectLater(
+        down.complete(system: '', user: '', schema: const {}, effort: 'low'),
+        throwsA(
+          isA<ClaudeException>().having(
+            (e) => e.connection,
+            'connection',
+            true,
+          ),
+        ),
+      );
+    });
+
     test('두 번 연속 실패하면 오류를 알린다. 401은 다시 시도하지 않는다', () async {
       var n = 0;
       final busy = ClaudeClient(
@@ -612,6 +630,67 @@ void main() {
   });
 
   group('StructuredSearch', () {
+    test('구조화 단계에서 연결이 끊기면 같은 체크포인트로 그 단계부터 이어서 한다', () async {
+      final doc = addDoc('대학요람 2021', ['모바일프로그래밍 선수과목: 자바 프로그래밍']);
+      final plan = {
+        'intent': 'prerequisite',
+        'structure': 'roadmap',
+        'title': '모바일 프로그래밍까지',
+        'queries': ['선수과목'],
+        'use_course_records': false,
+      };
+      var calls = 0;
+      final model = _ScriptedModel([
+        plan,
+        ClaudeException('서버에 연결하지 못했습니다.', connection: true),
+        roadmapJson(),
+      ], onCall: () => calls++);
+      final search = StructuredSearch(
+        model: model,
+        appDb: appDb,
+        engine: engine,
+        store: store,
+      );
+      final cp = RunCheckpoint();
+
+      await expectLater(
+        search.run('선수과목?', [doc], checkpoint: cp),
+        throwsA(isA<ClaudeException>()),
+      );
+      expect(calls, 2);
+      expect(cp.next, Stage.structure);
+      expect(cp.plan!.queries, ['선수과목']);
+      expect(cp.candidates, isNotEmpty);
+
+      final stages = <Stage>[];
+      final result = await search.run(
+        '선수과목?',
+        [doc],
+        checkpoint: cp,
+        onProgress: (p) => stages.add(p.stage),
+      );
+      expect(result.kind, StructureKind.roadmap);
+      expect(calls, 3); // 의도 분석을 다시 부르지 않았다
+      expect(stages, [Stage.structure, Stage.structure, Stage.render]);
+    });
+
+    test('의도 분석에서 실패하면 다음에도 의도 분석부터 한다', () async {
+      final doc = addDoc('강의', ['선수과목']);
+      final model = _ScriptedModel([ClaudeException('끊김', connection: true)]);
+      final cp = RunCheckpoint();
+      await expectLater(
+        StructuredSearch(
+          model: model,
+          appDb: appDb,
+          engine: engine,
+          store: store,
+        ).run('질문', [doc], checkpoint: cp),
+        throwsA(isA<ClaudeException>()),
+      );
+      expect(cp.isEmpty, isTrue);
+      expect(cp.next, Stage.intent);
+    });
+
     test('의도 분석 → 검색 → 구조화 순서로 진행하고 근거 조각을 넘긴다', () async {
       final doc = addDoc('대학요람 2021', ['관계없는 쪽', '모바일프로그래밍 선수과목: 자바 프로그래밍']);
       store.addCourse('객체지향 프로그래밍', grade: 'A0');
@@ -920,5 +999,27 @@ class _ThrowOnSecond implements JsonModel {
   }) async {
     if (++_n == 2) throw ClaudeException('일시 오류');
     return replies[_i++];
+  }
+}
+
+/// 정해 둔 응답을 순서대로 돌려준다. 예외가 들어 있으면 그 차례에 던진다.
+class _ScriptedModel implements JsonModel {
+  _ScriptedModel(this.script, {this.onCall});
+  final List<Object> script;
+  final void Function()? onCall;
+  var _i = 0;
+
+  @override
+  Future<Map<String, Object?>> complete({
+    required String system,
+    required String user,
+    required Map<String, Object?> schema,
+    required String effort,
+    bool fast = false,
+  }) async {
+    onCall?.call();
+    final next = script[_i++];
+    if (next is Exception) throw next;
+    return next as Map<String, Object?>;
   }
 }

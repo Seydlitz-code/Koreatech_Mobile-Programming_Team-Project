@@ -65,7 +65,10 @@ class OpenAiClient implements JsonModel {
       retryDelay: retryDelay,
     );
     if (res == null) {
-      throw ClaudeException('서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.');
+      throw ClaudeException(
+        '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.',
+        connection: true,
+      );
     }
 
     final text = utf8.decode(res.bodyBytes);

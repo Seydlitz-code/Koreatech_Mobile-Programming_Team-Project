@@ -318,7 +318,9 @@ class _AppShellState extends State<AppShell> {
   );
 
   StructureRunner _runner(String key, String question) =>
-      (onProgress) => _search(key).run(question, _docs, onProgress: onProgress);
+      (onProgress, checkpoint) => _search(
+        key,
+      ).run(question, _docs, onProgress: onProgress, checkpoint: checkpoint);
 
   Future<void> _openMap(SavedMap m) =>
       _pushResult(m.question, initial: m.structure);

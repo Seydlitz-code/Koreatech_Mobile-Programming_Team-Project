@@ -622,10 +622,16 @@ class SegmentProgress extends StatelessWidget {
 
 /// 오류 카드 + [다시 시도].
 class ErrorCard extends StatelessWidget {
-  const ErrorCard({super.key, required this.message, this.onRetry});
+  const ErrorCard({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.retryLabel = '다시 시도',
+  });
 
   final String message;
   final VoidCallback? onRetry;
+  final String retryLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -660,7 +666,7 @@ class ErrorCard extends StatelessWidget {
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh),
-              label: const Text('다시 시도'),
+              label: Text(retryLabel),
             ),
           ],
         ],

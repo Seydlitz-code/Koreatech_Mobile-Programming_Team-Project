@@ -236,7 +236,7 @@ class EmptyState extends StatelessWidget {
     required this.message,
     this.action,
   });
-
+/// 수정 : 휴지통 ui 정상화
   final IconData icon;
   final String message;
   final Widget? action;
@@ -245,29 +245,32 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: cs.primaryContainer,
-              shape: BoxShape.circle,
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: cs.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 30, color: cs.onPrimaryContainer),
             ),
-            child: Icon(icon, size: 30, color: cs.onPrimaryContainer),
-          ),
-          const SizedBox(height: AppSpace.lg),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: cs.onSurfaceVariant,
+            const SizedBox(height: AppSpace.lg),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
             ),
-          ),
-          if (action != null) ...[const SizedBox(height: AppSpace.xl), action!],
-        ],
+            if (action != null) ...[const SizedBox(height: AppSpace.xl), action!],
+          ],
+        ),
       ),
     );
   }

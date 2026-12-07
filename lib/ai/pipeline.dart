@@ -47,6 +47,42 @@ class Progress {
   final RerankOutcome? rerank;
 }
 
+/// 한 질문을 처리하며 끝낸 단계의 결과. 중간에 실패하면 이것을 넘겨 다시 실행해
+/// 끝낸 단계는 건너뛰고 실패한 단계부터 이어서 진행한다
+/// (예: 앱이 백그라운드로 가며 연결이 끊겨 구조화 호출이 실패한 경우).
+class RunCheckpoint {
+  /// 1~3단계(의도 분석·구조 설계·검색 질의) 결과.
+  SearchPlan? plan;
+
+  /// 4단계(문서 검색) 결과.
+  List<Excerpt>? candidates;
+
+  /// 5단계(근거 선별) 결과.
+  List<Excerpt>? excerpts;
+  RerankOutcome? rerank;
+
+  /// 끝낸 단계가 하나라도 있는지.
+  bool get isEmpty => plan == null;
+
+  /// 다음에 실행할 단계.
+  Stage get next => plan == null
+      ? Stage.intent
+      : candidates == null
+      ? Stage.retrieve
+      : excerpts == null
+      ? Stage.rerank
+      : Stage.structure;
+
+  /// 지금까지의 진행 상황([next] 단계를 하는 중).
+  Progress get progress => Progress(
+    next,
+    plan: plan,
+    found: candidates?.length,
+    kept: excerpts?.length,
+    rerank: rerank,
+  );
+}
+
 class PipelineException implements Exception {
   PipelineException(this.message);
   final String message;
@@ -135,19 +171,23 @@ class StructuredSearch {
   /// 선별 호출을 기다리는 시간. 넘으면 검색 점수 순으로 진행한다.
   static const rerankTimeout = Duration(seconds: 20);
 
+  /// [checkpoint]를 주면 끝낸 단계의 결과를 거기에 남기고, 이미 남아 있는 단계는
+  /// 다시 하지 않는다. 실패한 뒤 같은 [checkpoint]로 다시 부르면 실패한 단계부터 이어진다.
   Future<KnowledgeStructure> run(
     String question,
     List<PdfDoc> docs, {
     void Function(Progress)? onProgress,
+    RunCheckpoint? checkpoint,
   }) async {
+    final cp = checkpoint ?? RunCheckpoint();
     final searchable = docs.where((d) => d.indexedPages > 0).toList();
     if (searchable.isEmpty) {
       throw PipelineException('먼저 자료함에 PDF를 등록해 주세요.');
     }
 
     // 1~3. 의도 분석, 구조 설계, 검색 질의 생성(한 번의 호출)
-    onProgress?.call(const Progress(Stage.intent));
-    final plan = SearchPlan.fromJson(
+    onProgress?.call(cp.progress);
+    final plan = cp.plan ??= SearchPlan.fromJson(
       await model.complete(
         system: Prompts.planSystem,
         user: Prompts.planUser(question, searchable),
@@ -158,32 +198,43 @@ class StructuredSearch {
     );
 
     // 4. 문서 검색(로컬, FTS5 색인). 넓게 찾고 다음 단계에서 고른다.
-    onProgress?.call(Progress(Stage.retrieve, plan: plan));
-    final candidates = retrieve(
-      plan.queries,
-      searchable,
-      limit: candidateLimit,
-      perQuery: perQuery,
-      perWord: 5,
-    );
-    if (candidates.isEmpty) {
-      throw PipelineException('등록한 자료에서 관련 내용을 찾지 못했습니다. 다른 표현으로 물어보세요.');
+    if (cp.candidates == null) {
+      onProgress?.call(Progress(Stage.retrieve, plan: plan));
+      final found = retrieve(
+        plan.queries,
+        searchable,
+        limit: candidateLimit,
+        perQuery: perQuery,
+        perWord: 5,
+      );
+      if (found.isEmpty) {
+        throw PipelineException('등록한 자료에서 관련 내용을 찾지 못했습니다. 다른 표현으로 물어보세요.');
+      }
+      cp.candidates = found;
     }
+    final candidates = cp.candidates!;
 
     // 5. 근거 선별(작은 모델). 실패해도 점수 순으로 진행한다.
-    onProgress?.call(
-      Progress(Stage.rerank, plan: plan, found: candidates.length),
-    );
     final learner = LearnerContext.of(store.checks(), [
       question,
       for (final c in candidates) c.text,
     ]);
-    final (excerpts, outcome) = await rerank(
-      question,
-      plan,
-      candidates,
-      unknown: learner.unknown,
-    );
+    if (cp.excerpts == null) {
+      onProgress?.call(
+        Progress(Stage.rerank, plan: plan, found: candidates.length),
+      );
+      final (picked, outcome) = await rerank(
+        question,
+        plan,
+        candidates,
+        unknown: learner.unknown,
+      );
+      cp
+        ..excerpts = picked
+        ..rerank = outcome;
+    }
+    final excerpts = cp.excerpts!;
+    final outcome = cp.rerank!;
 
     // 6. 지식 구조화
     onProgress?.call(

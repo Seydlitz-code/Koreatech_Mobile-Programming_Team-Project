@@ -6,8 +6,12 @@ import '../ai/structure.dart';
 import 'common.dart';
 import 'structure/structure_view.dart';
 
+/// 질문을 처리한다. [checkpoint]에 끝낸 단계가 남아 있으면 그다음 단계부터 이어서 한다.
 typedef StructureRunner =
-    Future<KnowledgeStructure> Function(void Function(Progress) onProgress);
+    Future<KnowledgeStructure> Function(
+      void Function(Progress) onProgress,
+      RunCheckpoint checkpoint,
+    );
 
 /// 질문 하나의 결과 화면. 처리 단계를 보여 준 뒤 결과 구조를 그린다.
 /// 저장된 지도를 열 때는 [initial]을 넘겨 바로 그린다.
@@ -45,38 +49,106 @@ class ResultPage extends StatefulWidget {
   State<ResultPage> createState() => _ResultPageState();
 }
 
-class _ResultPageState extends State<ResultPage> {
+class _ResultPageState extends State<ResultPage> with WidgetsBindingObserver {
   KnowledgeStructure? _result;
   Progress _progress = const Progress(Stage.intent);
   String? _error;
   late DateTime? _cachedAt = widget.cachedAt;
 
+  /// 이번 질문에서 끝낸 단계. 다시 시도하면 여기서부터 이어서 한다.
+  RunCheckpoint _checkpoint = RunCheckpoint();
+  bool _running = false;
+
+  /// 처리 중에 앱이 백그라운드로 간 적이 있는지.
+  bool _wentBackground = false;
+
+  /// 연결 오류로 멈췄고, 앱이 다시 앞으로 오면 자동으로 이어서 할지.
+  bool _resumeOnForeground = false;
+
+  /// 백그라운드 전환 때문에 자동으로 이어서 한 횟수(무한 반복 방지).
+  int _autoResumes = 0;
+  static const _maxAutoResumes = 2;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _result = widget.initial;
     if (_result == null) _start();
   }
 
-  Future<void> _start() async {
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (_resumeOnForeground && _error != null) {
+        _resumeOnForeground = false;
+        _autoResumes++;
+        _resume();
+      }
+    } else if (_running &&
+        (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden)) {
+      _wentBackground = true;
+    }
+  }
+
+  /// 처음부터 새로 만든다("새로 만들기").
+  Future<void> _start() {
+    _checkpoint = RunCheckpoint();
+    _autoResumes = 0;
     setState(() {
       _result = null;
       _cachedAt = null;
-      _error = null;
-      _progress = const Progress(Stage.intent);
     });
+    return _run();
+  }
+
+  /// 실패한 단계부터 이어서 한다("이어서 다시 시도", 앱 복귀).
+  Future<void> _resume() => _run();
+
+  Future<void> _run() async {
+    setState(() {
+      _error = null;
+      _progress = _checkpoint.progress;
+    });
+    _running = true;
+    _wentBackground = false;
     try {
       final r = await widget.run!((p) {
         if (mounted) setState(() => _progress = p);
-      });
+      }, _checkpoint);
       widget.onDone?.call(r);
       if (mounted) setState(() => _result = r);
     } on ClaudeException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      _fail(e.message, connection: e.connection);
     } on PipelineException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      _fail(e.message);
     } on FormatException {
-      if (mounted) setState(() => _error = '결과를 읽지 못했습니다. 다시 시도해 주세요.');
+      _fail('결과를 읽지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      _running = false;
+    }
+  }
+
+  void _fail(String message, {bool connection = false}) {
+    if (!mounted) return;
+    setState(() => _error = message);
+    // 앱이 백그라운드에 있는 동안 연결이 끊긴 경우는 사용자가 누르지 않아도
+    // 앱으로 돌아왔을 때 끊긴 단계부터 이어서 한다.
+    if (connection && _wentBackground && _autoResumes < _maxAutoResumes) {
+      final now = WidgetsBinding.instance.lifecycleState;
+      if (now == AppLifecycleState.resumed) {
+        _autoResumes++;
+        _resume();
+      } else {
+        _resumeOnForeground = true;
+      }
     }
   }
 
@@ -119,7 +191,8 @@ class _ResultPageState extends State<ResultPage> {
                 question: widget.question,
                 progress: _progress,
                 error: _error,
-                onRetry: _start,
+                resumeFrom: _checkpoint.isEmpty ? null : _checkpoint.next,
+                onRetry: _resume,
               ),
       ),
     );
@@ -178,12 +251,16 @@ class _ProgressView extends StatelessWidget {
     required this.progress,
     required this.error,
     required this.onRetry,
+    this.resumeFrom,
   });
 
   final String question;
   final Progress progress;
   final String? error;
   final VoidCallback onRetry;
+
+  /// 다시 시도하면 이어서 할 단계. null이면 처음부터 한다.
+  final Stage? resumeFrom;
 
   /// 첫 LLM 호출 한 번이 1~3단계를 함께 처리한다.
   static const _firstCall = {Stage.intent, Stage.design, Stage.queries};
@@ -280,7 +357,14 @@ class _ProgressView extends StatelessWidget {
         StepTimeline(steps: steps),
         if (error != null) ...[
           const SizedBox(height: AppSpace.sm),
-          ErrorCard(message: error!, onRetry: onRetry),
+          ErrorCard(
+            message: resumeFrom == null
+                ? error!
+                : '$error\n끝낸 단계는 건너뛰고 '
+                      "'${resumeFrom!.label}' 단계부터 이어서 합니다.",
+            retryLabel: resumeFrom == null ? '다시 시도' : '이어서 다시 시도',
+            onRetry: onRetry,
+          ),
         ],
       ],
     );

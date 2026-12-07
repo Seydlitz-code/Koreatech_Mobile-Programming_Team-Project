@@ -31,6 +31,31 @@ class FakeModel implements JsonModel {
   }) async => replies[calls++];
 }
 
+/// 정해 둔 응답을 순서대로 돌려준다. 예외가 들어 있으면 그 차례에 던진다.
+/// [gateAt]번째 호출은 [gate]가 끝날 때까지 기다린다(호출 중 백그라운드 전환 흉내).
+class ScriptedModel implements JsonModel {
+  ScriptedModel(this.script, {this.gateAt, this.gate});
+  final List<Object> script;
+  final int? gateAt;
+  final Completer<void>? gate;
+  var calls = 0;
+
+  @override
+  Future<Map<String, Object?>> complete({
+    required String system,
+    required String user,
+    required Map<String, Object?> schema,
+    required String effort,
+    bool fast = false,
+  }) async {
+    final i = calls++;
+    if (i == gateAt) await gate!.future;
+    final next = script[i];
+    if (next is Exception) throw next;
+    return next as Map<String, Object?>;
+  }
+}
+
 /// 파일을 건드리지 않고 한 권을 넣는 흉내만 낸다. [finish]를 끝내야 색인이 끝난다.
 class FakeSeeder extends HandbookSeeder {
   FakeSeeder(this.appDb, PdfLibrary library, AppStore store)
@@ -131,7 +156,7 @@ void main() {
   });
   tearDown(() => appDb.db.dispose());
 
-  Widget app({HandbookSeeder? seeder}) => MaterialApp(
+  Widget app({HandbookSeeder? seeder, JsonModel? override}) => MaterialApp(
     home: AppShell(
       appDb: appDb,
       library: PdfLibrary(appDb, storageDir: Directory.systemTemp),
@@ -140,7 +165,7 @@ void main() {
       seeder: seeder,
       modelFor: (provider, _) {
         usedProvider = provider;
-        return model!;
+        return override ?? model!;
       },
       verifyKey: (provider, key) async => key == 'good-key'
           ? const KeyCheck.ok()
@@ -468,8 +493,71 @@ void main() {
       await ask(tester, '경사하강법?');
 
       expect(find.textContaining('관련 내용을 찾지 못했습니다'), findsOneWidget);
-      expect(find.text('다시 시도'), findsOneWidget);
+      // 의도 분석은 끝났으니 다시 시도하면 그다음 단계부터 이어서 한다.
+      expect(find.text('이어서 다시 시도'), findsOneWidget);
       expect(store.maps(), isEmpty);
+    });
+
+    testWidgets('연결이 끊기면 이어서 다시 시도로 끊긴 단계부터 진행한다', (tester) async {
+      addDoc('강의', ['생명주기 순서는 onCreate 다음 onStart, 학습률']);
+      store.apiKey = 'k';
+      final scripted = ScriptedModel([
+        plan('process', 'flow'),
+        ClaudeException('서버에 연결하지 못했습니다.', connection: true),
+        flow('생명주기'),
+      ]);
+      model = null;
+      await tester.pumpWidget(app(override: scripted));
+      await ask(tester, '생명주기 순서');
+
+      expect(find.text('답을 만들지 못했어요'), findsOneWidget);
+      expect(find.textContaining("'지식 구조화' 단계부터"), findsOneWidget);
+      await tester.ensureVisible(find.text('이어서 다시 시도'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('이어서 다시 시도'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('생명주기'), findsOneWidget);
+      expect(scripted.calls, 3); // 의도 분석을 다시 부르지 않았다
+      expect(store.maps().single.structure.title, '생명주기');
+    });
+
+    testWidgets('백그라운드에서 연결이 끊기면 앱으로 돌아올 때 자동으로 이어서 한다', (tester) async {
+      addDoc('강의', ['생명주기 순서는 onCreate 다음 onStart, 학습률']);
+      store.apiKey = 'k';
+      final gate = Completer<void>();
+      final scripted = ScriptedModel(
+        [
+          plan('process', 'flow'),
+          ClaudeException('서버에 연결하지 못했습니다.', connection: true),
+          flow('생명주기'),
+        ],
+        gateAt: 1,
+        gate: gate,
+      );
+      await tester.pumpWidget(app(override: scripted));
+      await tester.enterText(find.byType(TextField), '생명주기 순서');
+      await tester.pump();
+      await tester.tap(find.byTooltip('질문하기'));
+      await tester.pump();
+      await tester.pump();
+
+      // 구조화 호출 중에 앱을 내리면 연결이 끊긴다.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(scripted.calls, 2);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('생명주기'), findsOneWidget);
+      expect(scripted.calls, 3);
     });
 
     testWidgets('저장된 지도는 지도 탭에서 다시 열고 지울 수 있다', (tester) async {

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:pdf_search_app/db.dart';
 import 'package:pdf_search_app/indexer.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 /// PDF를 열지 않고 문서 행만 만드는 색인기. 파일 내용이 무엇이든 받는다.
 class FakeIndexer extends PdfIndexer {
@@ -25,6 +26,7 @@ class FakeIndexer extends PdfIndexer {
     String? title,
     int? folderId,
     ProgressCallback? onProgress,
+    PdfPasswordProvider? passwordProvider,
   }) async {
     registered.add(path);
     final hash = (await sha1.bind(File(path).openRead()).first).toString();

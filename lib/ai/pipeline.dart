@@ -197,6 +197,15 @@ class StructuredSearch {
       ),
     );
 
+    // 질문이 지목한 학과·과목이 자료 어디에도 없으면 다른 학과의 내용을 끌어다
+    // 답을 만들게 되므로 여기서 멈춘다.
+    if (!_mentionedIn(plan.subject, searchable)) {
+      throw PipelineException(
+        '등록한 자료에서 "${plan.subject}"을(를) 찾지 못했습니다. '
+        '학과나 과목 이름을 확인하거나, 그 자료를 먼저 등록해 주세요.',
+      );
+    }
+
     // 4. 문서 검색(로컬, FTS5 색인). 넓게 찾고 다음 단계에서 고른다.
     if (cp.candidates == null) {
       onProgress?.call(Progress(Stage.retrieve, plan: plan));
@@ -284,6 +293,22 @@ class StructuredSearch {
       ),
     );
     return result;
+  }
+
+  /// [subject]가 자료 중 하나라도 나오는지. "전공", "학과" 같은 꼬리는 떼고 본다
+  /// ("전기공학전공" ↔ "전기공학"). 이름이 없거나 너무 짧으면 검사하지 않는다.
+  bool _mentionedIn(String subject, List<PdfDoc> docs) {
+    final stem = AppDb.compact(
+      subject.trim().replaceFirst(RegExp(r'(학과|학부|전공)$'), ''),
+    );
+    if (stem.length < 2 || docs.isEmpty) return true;
+    final ids = [for (final d in docs) d.id];
+    final rows = appDb.db.select(
+      'SELECT 1 FROM chunk WHERE doc_id IN (${List.filled(ids.length, '?').join(',')}) '
+      'AND compact LIKE ? LIMIT 1',
+      [...ids, '%$stem%'],
+    );
+    return rows.isNotEmpty;
   }
 
   /// 후보 중 질문과 구조에 필요한 조각을 작은 모델이 번호로 고른다.
@@ -496,6 +521,9 @@ queries: 등록된 PDF에서 키워드로 찾을 검색어 3~6개.
 - 문서에 실제로 쓰였을 표현(과목명, 개념명, 표 제목, "선수과목", "졸업요건" 같은 말)을 쓴다.
 - 학번이 나오면 그 연도를 검색어에 함께 넣는다(예: "2021 교육과정").
 
+subject: 질문이 직접 이름을 댄 학과·전공·과목(예: "우주공학과", "자료구조"). 이름이 없으면 빈 문자열.
+- 질문에 없는 이름을 추측해 넣지 마라.
+
 use_course_records: 사용자가 이미 들은 과목이나 성적을 알아야 답할 수 있으면 true.
 title: 결과 화면 제목. 15자 이내의 명사구.''';
 
@@ -514,6 +542,8 @@ title: 결과 화면 제목. 15자 이내의 명사구.''';
 - 근거가 된 조각이 있으면 source_doc_id, source_page에 그 조각 머리말의 문서 번호와 쪽을 넣고,
   quote에는 원문에서 그대로 옮긴 60자 이내 구절을 넣는다. 근거가 없으면 셋 다 null.
 - 과목명, 학점, 학기, 규정 같은 사실은 원문 조각에 있는 것만 쓴다. 없으면 만들어 내지 말고 빼라.
+- 원문 조각이 질문의 대상(학과, 과목, 개념)을 다루지 않으면 질문과 상관없는 내용으로 구조를 만들지 마라.
+  이때 nodes는 빈 배열로 두고 summary에 "자료에서 질문과 관련된 내용을 찾지 못했습니다."라고 쓴다.
 - id는 영문 소문자와 숫자로 짧게. parent_id는 같은 JSON 안의 id만 가리킨다.
 - order는 0부터 보여 줄 순서대로. 쓰지 않는 문자열 필드는 null, status는 none.
 - metrics는 plan에서만 쓰고 나머지는 빈 배열. advice는 학생이 다음에 할 일 한 문장, 없으면 null.

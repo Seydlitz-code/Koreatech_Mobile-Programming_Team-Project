@@ -333,6 +333,7 @@ class SearchPlan {
     required this.title,
     required this.queries,
     required this.useCourseRecords,
+    this.subject = '',
   });
 
   final Intent intent;
@@ -345,6 +346,10 @@ class SearchPlan {
   /// 사용자의 이수 내역이 필요한 질문인지.
   final bool useCourseRecords;
 
+  /// 질문이 직접 지목한 학과·전공·과목 이름. 없으면 빈 문자열.
+  /// 자료에 이 이름이 없으면 없는 내용을 만들지 않도록 검사한다.
+  final String subject;
+
   factory SearchPlan.fromJson(Map<String, Object?> j) => SearchPlan(
     intent: Intent.parse(j['intent'] as String),
     kind: StructureKind.parse(j['structure'] as String),
@@ -354,6 +359,7 @@ class SearchPlan {
         if (q.trim().isNotEmpty) q.trim(),
     ],
     useCourseRecords: j['use_course_records'] as bool? ?? false,
+    subject: (j['subject'] as String? ?? '').trim(),
   );
 }
 
@@ -368,12 +374,14 @@ abstract final class Schemas {
       'title',
       'queries',
       'use_course_records',
+      'subject',
     ],
     'properties': {
       'intent': {
         'type': 'string',
         'enum': [for (final i in Intent.values) i.name],
       },
+      'subject': {'type': 'string'},
       'structure': {
         'type': 'string',
         'enum': [for (final k in StructureKind.values) k.wire],

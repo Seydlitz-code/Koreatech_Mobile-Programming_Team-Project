@@ -272,6 +272,35 @@ void main() {
       expect(find.text('이수'), findsNothing);
     });
 
+    testWidgets('이수 내역의 NP 과목은 로드맵에서 미이수로 표시한다', (tester) async {
+      store.addCourse('이산수학', grade: 'NP');
+      await tester.pumpWidget(
+        wrap(
+          make('roadmap', [
+            n('이산수학', 'course', group: '1학년 1학기', status: 'done'),
+          ]),
+        ),
+      );
+
+      expect(find.text('미이수'), findsOneWidget);
+      expect(find.text('이수'), findsNothing);
+    });
+
+    testWidgets('재수강해서 한 번이라도 P로 통과하면 이수로 표시한다', (tester) async {
+      store.addCourse('이산수학', grade: 'NP');
+      store.addCourse('이산수학', grade: 'B+');
+      await tester.pumpWidget(
+        wrap(
+          make('roadmap', [
+            n('이산수학', 'course', group: '1학년 1학기', status: 'todo'),
+          ]),
+        ),
+      );
+
+      expect(find.text('이수'), findsOneWidget);
+      expect(find.text('미이수'), findsNothing);
+    });
+
     testWidgets('개념 지도는 + 꼬리표로 접힌 하위 개념을 펼친다', (tester) async {
       store.setUnderstanding('g2', Understanding.unknown);
       await tester.pumpWidget(

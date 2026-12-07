@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import '../ai/claude_client.dart';
 import '../ai/provider.dart';
@@ -186,13 +187,28 @@ class _AppShellState extends State<AppShell> {
         file.readAsByteStream(),
         folderId: folder.id,
         onProgress: onProgress,
+        passwordProvider: _passwordProvider(file.name),
       ),
     );
   }
 
   Future<void> _resume(PdfDoc doc) => _runIndexJob(doc.title, (onProgress) {
-    return widget.library.resume(doc, onProgress: onProgress);
+    return widget.library.resume(
+      doc,
+      onProgress: onProgress,
+      passwordProvider: _passwordProvider(doc.title),
+    );
   });
+
+  /// pdfrx가 암호를 요구할 때마다 묻는다. 취소하면 null이 되어 열지 않는다.
+  PdfPasswordProvider _passwordProvider(String fileName) {
+    var tries = 0;
+    return () async {
+      if (!mounted) return null;
+      final v = await askPdfPassword(context, fileName, retry: tries++ > 0);
+      return v;
+    };
+  }
 
   Future<void> _runIndexJob(
     String title,
@@ -216,6 +232,8 @@ class _AppShellState extends State<AppShell> {
         });
       });
       _showMessage("'$title' 색인을 마쳤습니다.");
+    } on PdfPasswordException {
+      _showMessage("'$title'은(는) 암호가 맞지 않거나 입력하지 않아 열 수 없습니다.");
     } catch (e) {
       _showMessage("'$title'을(를) 색인하지 못했습니다. PDF 파일이 맞는지 확인해 주세요.");
     } finally {

@@ -335,7 +335,24 @@ class _DocumentTabState extends State<DocumentTab> {
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.titleSmall,
       ),
-      subtitle: doc.isIndexed
+      subtitle: doc.isScanned
+          ? Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${doc.pageCount}쪽',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const StatusPill('스캔본: 글자가 없어 검색되지 않아요', tone: PillTone.warn),
+                ],
+              ),
+            )
+          : doc.isIndexed
           ? Text(
               '${doc.pageCount}쪽',
               style: theme.textTheme.bodySmall?.copyWith(

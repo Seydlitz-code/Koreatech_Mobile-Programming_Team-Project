@@ -609,6 +609,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('삭제'));
       await tester.pumpAndSettle();
+      // 삭제 전 확인 대화상자가 뜬다. 취소하면 지도가 남는다.
+      expect(find.text('지도 삭제'), findsOneWidget);
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+      expect(store.maps(), isNotEmpty);
+
+      await tester.tap(find.byTooltip('삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('삭제'),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(store.maps(), isEmpty);
     });
   });

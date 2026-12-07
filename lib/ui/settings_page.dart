@@ -67,6 +67,10 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  void _pickModel(AiModel m) => setState(() {
+    widget.store.setModel(_selected, m);
+  });
+
   void _clear() => setState(() {
     widget.store.setKey(_selected, null);
     _key.clear();
@@ -107,7 +111,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 : Icons.bolt_outlined,
             text: store.apiKey == null
                 ? '현재 사용 중: 없음'
-                : '현재 사용 중: ${active.label} (${active.modelName})',
+                : '현재 사용 중: ${active.label} (${store.modelFor(active).name})',
             textKey: const Key('activeProvider'),
             tone: store.apiKey == null ? PillTone.neutral : PillTone.known,
           ),
@@ -124,6 +128,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     provider: p,
                     selected: p == _selected,
                     hasKey: store.keyFor(p) != null,
+                    modelName: store.modelFor(p).name,
                     onTap: _checking ? null : () => _select(p),
                   ),
                 ),
@@ -187,6 +192,36 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ],
           ),
+          if (saved) ...[
+            const SizedBox(height: AppSpace.xl),
+            Text('사용할 모델', style: theme.textTheme.titleSmall),
+            const SizedBox(height: AppSpace.sm),
+            GroupCard(
+              children: [
+                for (final m in _selected.models)
+                  ListTile(
+                    key: Key('model-${m.id}'),
+                    title: Text(m.name, style: theme.textTheme.titleSmall),
+                    subtitle: Text(
+                      m.id,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    trailing: Icon(
+                      store.modelFor(_selected).id == m.id
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      color: store.modelFor(_selected).id == m.id
+                          ? cs.primary
+                          : cs.outline,
+                    ),
+                    selected: store.modelFor(_selected).id == m.id,
+                    onTap: () => _pickModel(m),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: AppSpace.section),
           Text('학업 정보', style: theme.textTheme.titleSmall),
           const SizedBox(height: AppSpace.sm),
@@ -225,12 +260,14 @@ class _ProviderCard extends StatelessWidget {
     required this.provider,
     required this.selected,
     required this.hasKey,
+    required this.modelName,
     required this.onTap,
   });
 
   final AiProvider provider;
   final bool selected;
   final bool hasKey;
+  final String modelName;
   final VoidCallback? onTap;
 
   @override
@@ -273,7 +310,7 @@ class _ProviderCard extends StatelessWidget {
                 const SizedBox(height: AppSpace.sm),
                 Text(provider.label, style: theme.textTheme.titleSmall),
                 Text(
-                  provider.modelName,
+                  modelName,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: cs.onSurfaceVariant,
                   ),

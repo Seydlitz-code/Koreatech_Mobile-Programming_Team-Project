@@ -57,6 +57,9 @@ class ClaudeClient implements JsonModel {
 
   static final _endpoint = Uri.parse('https://api.anthropic.com/v1/messages');
 
+  /// 서버 측 fallback은 Opus 구조화 호출에만 켠다(Haiku는 지원하지 않는다).
+  bool get _supportsFallback => model.startsWith('claude-opus');
+
   @override
   Future<Map<String, Object?>> complete({
     required String system,
@@ -65,6 +68,7 @@ class ClaudeClient implements JsonModel {
     required String effort,
     bool fast = false,
   }) async {
+    final useFallback = !fast && _supportsFallback;
     final body = jsonEncode({
       'model': fast ? fastModel : model,
       'max_tokens': 16000,
@@ -76,13 +80,13 @@ class ClaudeClient implements JsonModel {
         'effort': effort,
         'format': {'type': 'json_schema', 'schema': schema},
       },
-      if (!fast) 'fallbacks': 'default',
+      if (useFallback) 'fallbacks': 'default',
     });
     final headers = {
       'content-type': 'application/json',
       'x-api-key': apiKey,
       'anthropic-version': '2026-10-21',
-      if (!fast) 'anthropic-beta': 'server-side-fallback-2026-07-01',
+      if (useFallback) 'anthropic-beta': 'server-side-fallback-2026-07-01',
     };
 
     final res = await postWithRetry(

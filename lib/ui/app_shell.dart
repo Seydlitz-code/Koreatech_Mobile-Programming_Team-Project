@@ -48,14 +48,15 @@ class AppShell extends StatefulWidget {
   /// 기본 대학요람을 넣는다. null이면 넣지 않는다(테스트).
   final HandbookSeeder? seeder;
 
-  /// 선택한 제공자와 키로 LLM 클라이언트를 만든다. 테스트에서 가짜로 바꾼다.
-  final JsonModel Function(AiProvider provider, String apiKey) modelFor;
+  /// 선택한 제공자, 키, 모델로 LLM 클라이언트를 만든다. 테스트에서 가짜로 바꾼다.
+  final JsonModel Function(AiProvider provider, String apiKey, String model)
+  modelFor;
 
   /// 설정에서 키가 맞는지 확인한다. 테스트에서 가짜로 바꾼다.
   final KeyVerifier verifyKey;
 
-  static JsonModel _client(AiProvider provider, String apiKey) =>
-      provider.client(apiKey);
+  static JsonModel _client(AiProvider provider, String apiKey, String model) =>
+      provider.client(apiKey, model);
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -310,8 +311,14 @@ class _AppShellState extends State<AppShell> {
     await _pushResult(question, run: _runner(key, question));
   }
 
+  /// 지금 제공자의 키와 설정에서 고른 모델로 클라이언트를 만든다.
+  JsonModel _modelFor(String key) {
+    final p = widget.store.provider;
+    return widget.modelFor(p, key, widget.store.modelFor(p).id);
+  }
+
   StructuredSearch _search(String key) => StructuredSearch(
-    model: widget.modelFor(widget.store.provider, key),
+    model: _modelFor(key),
     appDb: widget.appDb,
     engine: widget.engine,
     store: widget.store,
@@ -379,7 +386,7 @@ class _AppShellState extends State<AppShell> {
   Future<void> _quiz(String title, List<QuizTarget> targets) async {
     final key = widget.store.apiKey;
     final maker = QuizMaker(
-      model: key == null ? null : widget.modelFor(widget.store.provider, key),
+      model: key == null ? null : _modelFor(key),
       appDb: widget.appDb,
       engine: widget.engine,
       store: widget.store,

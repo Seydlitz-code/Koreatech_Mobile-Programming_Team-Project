@@ -527,6 +527,28 @@ void main() {
       expect(sent.headers.containsKey('anthropic-beta'), isFalse);
     });
 
+    test('Haiku를 고른 구조화 호출에는 fallback을 보내지 않는다', () async {
+      late http.Request sent;
+      final client = ClaudeClient(
+        apiKey: 'k',
+        model: 'claude-haiku-5-5',
+        httpClient: MockClient((req) async {
+          sent = req;
+          return http.Response(ok, 200);
+        }),
+      );
+      await client.complete(
+        system: 's',
+        user: 'u',
+        schema: const {},
+        effort: 'low',
+      );
+      final body = jsonDecode(sent.body) as Map;
+      expect(body['model'], 'claude-haiku-5-5');
+      expect(body.containsKey('fallbacks'), isFalse);
+      expect(sent.headers.containsKey('anthropic-beta'), isFalse);
+    });
+
     test('일시 오류(529)는 한 번 다시 시도한다', () async {
       var n = 0;
       final client = ClaudeClient(

@@ -17,6 +17,7 @@ class PdfDoc {
     required this.indexedPages,
     this.folderId = 0,
     this.textPages = -1,
+    this.deletedAt,
   });
 
   final int id;
@@ -30,6 +31,9 @@ class PdfDoc {
 
   /// 글자가 추출된 쪽 수. -1이면 알 수 없음.
   final int textPages;
+
+  /// 휴지통으로 보낸 시각. 휴지통에 없으면 null.
+  final DateTime? deletedAt;
 
   /// 모든 페이지 색인이 끝났는지. (page_count가 0이면 아직 열어 보지도 못한 것)
   bool get isIndexed => pageCount > 0 && indexedPages >= pageCount;
@@ -64,11 +68,22 @@ class PdfLibrary {
   /// 가져온 PDF를 보관하는 폴더.
   final Directory storageDir;
 
-  List<PdfDoc> documents() {
+  /// 휴지통에 없는 문서 목록.
+  List<PdfDoc> documents() =>
+      _docs('WHERE deleted_at IS NULL ORDER BY id DESC');
+
+  /// 휴지통의 문서. 최근에 버린 순서.
+  List<PdfDoc> trashed() =>
+      _docs('WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC');
+
+  /// 휴지통 여부와 관계없이 모든 문서(대학요람 복원 판단용).
+  List<PdfDoc> allDocuments() => _docs('ORDER BY id DESC');
+
+  List<PdfDoc> _docs(String where) {
     final rows = _appDb.db.select(
-      'SELECT id, title, file_path, page_count, indexed_pages, folder_id, '
+      'SELECT id, title, file_path, page_count, indexed_pages, folder_id, deleted_at, '
       '(SELECT COUNT(DISTINCT page_no) FROM chunk WHERE chunk.doc_id = document.id) '
-      'AS text_pages FROM document ORDER BY id DESC',
+      'AS text_pages FROM document $where',
     );
     return [
       for (final r in rows)
@@ -80,9 +95,24 @@ class PdfLibrary {
           indexedPages: r['indexed_pages'] as int,
           folderId: r['folder_id'] as int,
           textPages: r['text_pages'] as int,
+          deletedAt: r['deleted_at'] == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(r['deleted_at'] as int),
         ),
     ];
   }
+
+  /// 문서를 휴지통으로 보낸다. 색인과 원본 사본은 남아 있어 복원하면 바로 쓸 수 있다.
+  void moveToTrash(PdfDoc doc) => _appDb.db.execute(
+    'UPDATE document SET deleted_at = ? WHERE id = ?',
+    [DateTime.now().millisecondsSinceEpoch, doc.id],
+  );
+
+  /// 휴지통의 문서를 되돌린다.
+  void restore(PdfDoc doc) => _appDb.db.execute(
+    'UPDATE document SET deleted_at = NULL WHERE id = ?',
+    [doc.id],
+  );
 
   /// 문서를 다른 폴더로 옮긴다.
   void move(PdfDoc doc, DocFolder folder) => _appDb.db.execute(
@@ -268,10 +298,17 @@ class PdfLibrary {
     passwordProvider: passwordProvider,
   );
 
-  /// 문서와 그 청크, 보관 중인 파일을 지운다.
+  /// 문서와 그 청크, 보관 중인 파일을 영구히 지운다(휴지통 비우기·영구 삭제).
   Future<void> remove(PdfDoc doc) async {
     _indexer.remove(doc.id);
     await _deleteStoredFile(doc.filePath);
+  }
+
+  /// 여러 문서를 한꺼번에 영구 삭제한다.
+  Future<void> removeAll(Iterable<PdfDoc> docs) async {
+    for (final d in docs.toList()) {
+      await remove(d);
+    }
   }
 
   /// 보관 폴더 안에 있는 파일만 지운다(사용자 원본은 건드리지 않는다).

@@ -259,6 +259,9 @@ void main() {
       expect(find.text('API 키가 필요합니다'), findsOneWidget);
       await tester.tap(find.text('설정 열기'));
       await tester.pumpAndSettle();
+      // 설정 메뉴에서 AI 키 입력 화면으로 들어간다.
+      await tester.tap(find.byKey(const Key('menuAi')));
+      await tester.pumpAndSettle();
 
       // 틀린 키는 저장하지 않는다.
       await tester.enterText(find.byKey(const Key('apiKeyField')), 'bad-key');
@@ -873,8 +876,12 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
 
-      expect(appDb.db.select('SELECT * FROM document'), isEmpty);
+      // 삭제는 휴지통으로 옮긴다. 자료함에서는 사라지고 DB 행은 남는다.
       expect(find.textContaining('등록된 문서가 없습니다.'), findsOneWidget);
+      expect(
+        appDb.db.select('SELECT * FROM document WHERE deleted_at IS NOT NULL'),
+        hasLength(1),
+      );
     });
 
     testWidgets('전체를 보다가 PDF를 추가하면 넣을 폴더를 묻는다', (tester) async {
@@ -1160,6 +1167,126 @@ void main() {
       await search(tester, '없는단어');
 
       expect(find.textContaining('일치하는 페이지가 없어요'), findsOneWidget);
+    });
+  });
+
+  group('설정과 휴지통', () {
+    Future<void> openSettings(WidgetTester tester) async {
+      await goTo(tester, '홈');
+      await tester.tap(find.byTooltip('설정'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openTrash(WidgetTester tester) async {
+      await openSettings(tester);
+      await tester.tap(find.byKey(const Key('menuTrash')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('설정은 메뉴 버튼으로 나뉘고 각 항목이 설정 화면을 연다', (tester) async {
+      await tester.pumpWidget(app());
+      await openSettings(tester);
+
+      expect(find.byKey(const Key('menuAi')), findsOneWidget);
+      expect(find.byKey(const Key('menuCourses')), findsOneWidget);
+      expect(find.byKey(const Key('menuTrash')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('menuCourses')));
+      await tester.pumpAndSettle();
+      expect(find.text('내 이수 내역'), findsOneWidget);
+    });
+
+    testWidgets('삭제한 문서는 휴지통에 있고 자료함과 검색에서 빠진다', (tester) async {
+      addDoc('학사안내', ['학습률이 크면 발산']);
+      await tester.pumpWidget(app());
+      await goTo(tester, '자료함');
+      await tester.tap(find.byTooltip('더보기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '삭제'));
+      await tester.pumpAndSettle();
+
+      // 설정과 휴지통 화면을 닫고 검색 탭으로 간다.
+      while (tester.any(find.byType(BackButton)) ||
+          tester.any(find.byType(CloseButton))) {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      await goTo(tester, '검색');
+      await tester.enterText(find.byType(TextField), '학습률');
+      await tester.pump(const Duration(milliseconds: 300));
+      // 자료가 모두 휴지통에 있으니 검색 대상이 없다고 안내한다.
+      expect(find.textContaining('먼저 PDF를 등록해 주세요'), findsOneWidget);
+
+      await openTrash(tester);
+      expect(find.text('학사안내'), findsOneWidget);
+    });
+
+    testWidgets('휴지통에서 복원하면 다시 자료함에 나온다', (tester) async {
+      final id = addDoc('학사안내', ['가']);
+      appDb.db.execute('UPDATE document SET deleted_at = ? WHERE id = ?', [
+        DateTime.now().millisecondsSinceEpoch,
+        id,
+      ]);
+      await tester.pumpWidget(app());
+      await openTrash(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('복원'));
+      await tester.pumpAndSettle();
+      expect(find.text('학사안내'), findsNothing);
+      expect(
+        appDb.db.select('SELECT deleted_at FROM document WHERE id = ?', [
+          id,
+        ]).first['deleted_at'],
+        isNull,
+      );
+    });
+
+    testWidgets('휴지통에서 선택한 문서를 일괄 영구 삭제한다', (tester) async {
+      for (final t in ['가', '나', '다']) {
+        final id = addDoc(t, ['본문$t']);
+        appDb.db.execute('UPDATE document SET deleted_at = ? WHERE id = ?', [
+          DateTime.now().millisecondsSinceEpoch,
+          id,
+        ]);
+      }
+      await tester.pumpWidget(app());
+      await openTrash(tester);
+
+      await tester.longPress(find.text('가'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('나'));
+      await tester.pumpAndSettle();
+      expect(find.text('2개 선택'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('선택 영구 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '영구 삭제'));
+      await tester.pumpAndSettle();
+
+      expect(appDb.db.select('SELECT title FROM document'), [
+        {'title': '다'},
+      ]);
+    });
+
+    testWidgets('휴지통 비우기는 모든 문서를 영구 삭제한다', (tester) async {
+      final id = addDoc('가', ['본문']);
+      appDb.db.execute('UPDATE document SET deleted_at = ? WHERE id = ?', [
+        DateTime.now().millisecondsSinceEpoch,
+        id,
+      ]);
+      await tester.pumpWidget(app());
+      await openTrash(tester);
+
+      await tester.tap(find.text('휴지통 비우기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '모두 비우기'));
+      await tester.pumpAndSettle();
+
+      expect(appDb.db.select('SELECT * FROM document'), isEmpty);
+      expect(find.textContaining('휴지통이 비어 있습니다.'), findsOneWidget);
     });
   });
 }

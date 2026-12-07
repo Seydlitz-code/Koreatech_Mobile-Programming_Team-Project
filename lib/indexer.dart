@@ -98,9 +98,10 @@ class PdfIndexer {
     ]);
     if (existing.isNotEmpty) {
       final docId = existing.first['id'] as int;
+      // 휴지통에 있던 파일을 다시 가져오면 휴지통에서 꺼낸다.
       db.execute(
         'UPDATE document SET file_path = ?, title = COALESCE(?, title), '
-        'folder_id = COALESCE(?, folder_id) WHERE id = ?',
+        'folder_id = COALESCE(?, folder_id), deleted_at = NULL WHERE id = ?',
         [path, title, folderId, docId],
       );
       return docId;

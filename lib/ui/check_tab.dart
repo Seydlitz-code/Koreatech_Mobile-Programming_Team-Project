@@ -1,3 +1,6 @@
+// [파일] lib/ui/check_tab.dart
+// [역할] 점검 탭 화면. 지도·퀴즈에서 표시한 개념(앎/모름)을 자료별로 묶어 보여 주고, 오늘 복습할
+//        개념 수·이해율을 알려 주며 복습 퀴즈·자료별 퀴즈·다시 질문하기를 AppShell로 넘긴다.
 import 'package:material_ui/material_ui.dart';
 
 import '../library.dart';
@@ -28,8 +31,14 @@ class CheckTab extends StatelessWidget {
   /// 테스트용 현재 시각.
   final DateTime? now;
 
+  /// [기능] 자료함에 없는 문서(또는 문서 없음)의 개념을 묶는 그룹 이름.
   static const _other = '기타';
 
+  /// [기능] 개념 기록으로 이해율·오늘 복습 대상·다음 복습일을 계산하고 자료별로 묶어 정렬해 화면을 그린다.
+  /// [UI/UX] 상단에 '오늘 복습할 개념 n개'와 복습 퀴즈 버튼, 이해율 막대, 그 아래 자료별 개념 목록과
+  ///      '이 자료로 퀴즈' 버튼이 보인다. 기록이 없으면 빈 화면 안내.
+  /// [이전] Flutter 프레임워크(AppShell이 다시 그릴 때 위젯 생성)
+  /// [이후] CheckEntry.isDue(), StudyColors.from(), _row(), onQuiz(→ _AppShellState._quiz())
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -38,6 +47,8 @@ class CheckTab extends StatelessWidget {
     final known = checks.where((c) => c.state == Understanding.known).length;
     final byQuiz = checks.where((c) => c.source == 'quiz').length;
     final titles = {for (final d in docs) d.id: d.title};
+
+    /// [기능] 개념이 속한 자료 제목을 돌려준다(없으면 '기타').
     String docOf(CheckEntry c) => titles[c.docId] ?? _other;
 
     final due = checks.where((c) => c.isDue(t)).toList()
@@ -66,6 +77,8 @@ class CheckTab extends StatelessWidget {
     for (final c in checks) {
       groups.putIfAbsent(docOf(c), () => []).add(c);
     }
+
+    /// [기능] 정렬 순위: 복습 대상 0, 모름 1, 앎 2.
     int rank(CheckEntry c) => c.isDue(t)
         ? 0
         : c.state == Understanding.unknown
@@ -247,6 +260,12 @@ class CheckTab extends StatelessWidget {
     );
   }
 
+  /// [기능] 개념 한 줄(앎/모름 아이콘, 이름, 복습까지 남은 날·출처·쪽, 표시 바꾸기 메뉴)을 만든다.
+  /// [UI/UX] 개념을 누르면 "OO이(가) 이해가 안 돼"로 다시 질문하고, ⋮ 메뉴로 앎/모름/지우기를 바꾼다.
+  ///      오늘 복습할 개념은 굵게 강조된다.
+  /// [이전] CheckTab.build()
+  /// [이후] CheckEntry.isDue(), StudyColors.from(), onAsk(→ _AppShellState._ask()),
+  ///      onChange(→ AppStore.setUnderstanding())
   Widget _row(BuildContext context, CheckEntry c, DateTime t) {
     final theme = Theme.of(context);
     final study = StudyColors.from(context);

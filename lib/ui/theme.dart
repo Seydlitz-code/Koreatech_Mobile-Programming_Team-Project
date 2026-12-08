@@ -1,7 +1,14 @@
+// [파일] lib/ui/theme.dart
+// [역할] 앱 전체의 라이트/다크 테마(색 역할, 글자 크기, 버튼·카드·입력칸 모양)와
+//        이해도 색(알아요=초록, 모르겠어요=빨강)을 정의한다. main.dart의 MaterialApp이 쓴다.
 import 'package:material_ui/material_ui.dart';
 
 /// 앱 전체 테마. 색 역할·글자 크기·부품 모양을 한곳에서 정한다.
 /// 화면 코드는 글자 크기나 색을 직접 적지 않고 여기 값을 쓴다.
+/// [기능] 밝기 b를 받아 파란 계열 색 구성, 글자 스타일, 각 부품 테마를 채운 ThemeData를 돌려준다.
+/// [UI/UX] 모든 화면의 색·글씨·버튼 모양을 통일하고, 기기 설정에 따라 다크 모드로 바뀌게 한다.
+/// [이전] PdfSearchApp.build()(MaterialApp의 theme·darkTheme)
+/// [이후] StudyColors.of()(테마 확장으로 등록)
 ThemeData buildTheme(Brightness b) {
   final light = b == Brightness.light;
   final cs =
@@ -166,6 +173,7 @@ ThemeData buildTheme(Brightness b) {
 }
 
 /// 이해도(알아요·모르겠어요) 색. 라이트·다크 각각 대비 4.5:1 이상.
+/// [클래스] 테마 확장으로 등록되는 이해도 색 묶음(known/unknown과 그 배경·글자색).
 class StudyColors extends ThemeExtension<StudyColors> {
   const StudyColors({
     required this.known,
@@ -183,6 +191,7 @@ class StudyColors extends ThemeExtension<StudyColors> {
   final Color unknownContainer;
   final Color onUnknownContainer;
 
+  /// [기능] 라이트 모드용 이해도 색.
   static const light = StudyColors(
     known: Color(0xFF0B7D4E),
     knownContainer: Color(0xFFD9F4E5),
@@ -192,6 +201,7 @@ class StudyColors extends ThemeExtension<StudyColors> {
     onUnknownContainer: Color(0xFF7A1218),
   );
 
+  /// [기능] 다크 모드용 이해도 색.
   static const dark = StudyColors(
     known: Color(0xFF5FD9A0),
     knownContainer: Color(0xFF0F4A30),
@@ -201,17 +211,34 @@ class StudyColors extends ThemeExtension<StudyColors> {
     onUnknownContainer: Color(0xFFFFE1E1),
   );
 
+  /// [기능] 밝기 b에 맞는 이해도 색(light 또는 dark)을 돌려준다.
+  /// [UI/UX] 다크 모드에서도 초록·빨강 표시가 잘 읽히게 한다.
+  /// [이전] buildTheme(), StudyColors.from()
+  /// [이후] 없음(값만 돌려준다)
   static StudyColors of(Brightness b) => b == Brightness.light ? light : dark;
 
   /// 테마에 없으면(테스트 등) 밝기에 맞는 기본값.
+  /// [기능] context의 테마에서 StudyColors 확장을 꺼내고, 없으면 밝기에 맞는 기본값을 돌려준다.
+  /// [UI/UX] 점검표·퀴즈·지도에서 아는 것/모르는 것을 같은 초록·빨강으로 표시하게 한다.
+  /// [이전] PillTone.colors(), StepTimeline.build(), SegmentProgress.build(), CheckTab,
+  ///      _QuizPageState, _NodeSheetState 등
+  /// [이후] StudyColors.of()
   static StudyColors from(BuildContext context) {
     final theme = Theme.of(context);
     return theme.extension<StudyColors>() ?? of(theme.brightness);
   }
 
+  /// [기능] 바꿀 값이 없으므로 자기 자신을 그대로 돌려준다(ThemeExtension 규약).
+  /// [UI/UX] 없음
+  /// [이전] Flutter 프레임워크(테마 복사 시)
+  /// [이후] 없음(값만 돌려준다)
   @override
   StudyColors copyWith() => this;
 
+  /// [기능] 테마 전환 애니메이션 중간값으로, t가 0.5 미만이면 현재 색, 이상이면 other 색을 돌려준다.
+  /// [UI/UX] 라이트↔다크 전환 시 이해도 색이 중간에 한 번에 바뀐다.
+  /// [이전] Flutter 프레임워크(테마 애니메이션 중)
+  /// [이후] 없음(값만 돌려준다)
   @override
   StudyColors lerp(StudyColors? other, double t) =>
       other == null || t < 0.5 ? this : other;

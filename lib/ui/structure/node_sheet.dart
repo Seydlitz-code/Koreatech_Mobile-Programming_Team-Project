@@ -1,3 +1,6 @@
+// [파일] lib/ui/structure/node_sheet.dart
+// [역할] 결과 구조의 블록(노드)을 눌렀을 때 아래에서 올라오는 상세 시트. 쉬운 설명, 원문 근거 인용,
+//        원문 보기·이 개념으로 지도 버튼, "알아요/모르겠어요" 자기 점검 버튼을 보여 준다.
 import 'package:material_ui/material_ui.dart';
 
 import '../../ai/structure.dart';
@@ -29,9 +32,15 @@ class NodeSheet extends StatefulWidget {
   State<NodeSheet> createState() => _NodeSheetState();
 }
 
+/// [클래스] NodeSheet의 상태: 이 개념의 현재 이해도 표시(_u)를 가진다.
 class _NodeSheetState extends State<NodeSheet> {
+  /// [기능] 이 개념에 저장된 이해도(알아요/모르겠어요/없음). AppStore.understanding()으로 처음 읽는다.
   late Understanding? _u = widget.store.understanding(widget.node.label);
 
+  /// [기능] 이해도 버튼을 누르면 그 값으로 표시하고(같은 버튼이면 해제) 근거 문서·쪽과 함께 저장한다.
+  /// [UI/UX] 누른 버튼이 진한 색으로 채워지고, 시트를 닫으면 블록 색도 바뀐다.
+  /// [이전] 사용자가 "알아요"/"모르겠어요" 버튼을 누를 때(_CheckButton.onTap)
+  /// [이후] AppStore.setUnderstanding()
   void _mark(Understanding u) {
     final next = _u == u ? null : u; // 같은 버튼을 다시 누르면 표시 해제
     widget.store.setUnderstanding(
@@ -43,6 +52,10 @@ class _NodeSheetState extends State<NodeSheet> {
     setState(() => _u = next);
   }
 
+  /// [기능] 노드 역할(중심·상위·하위·원인·해결·단계·과목 등)과 부모 노드로 관계 문구를 만든다.
+  /// [UI/UX] 시트 맨 위 제목 위에 작은 파란 글씨로 "○○의 하위 개념", "2단계" 같은 설명을 보여 준다.
+  /// [이전] _NodeSheetState.build()
+  /// [이후] KnowledgeStructure.byId()
   String? get _relation {
     final n = widget.node;
     final parent = n.parentId == null
@@ -65,6 +78,12 @@ class _NodeSheetState extends State<NodeSheet> {
     };
   }
 
+  /// [기능] 관계 문구, 노드 이름, 쉬운 설명, 원문 인용(또는 근거 출처·근거 없음 안내), 버튼 줄,
+  ///        (계획 구조가 아니면) 자기 점검 버튼을 세로로 그린다.
+  /// [UI/UX] "원문 보기"는 시트를 닫고 PDF 뷰어로, "이 개념으로 지도"는 시트를 닫고 그 개념으로 새 질문을 한다.
+  /// [이전] StructureView._showNode()의 showModalBottomSheet builder, setState 후 다시 그릴 때
+  /// [이후] widget.onOpenSource(→ StructureView.onOpenSource → AppShell._open()),
+  ///        widget.onAsk(→ AppShell._ask()), _mark()
   @override
   Widget build(BuildContext context) {
     final n = widget.node;
@@ -218,6 +237,10 @@ class _CheckButton extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// [기능] 아이콘과 글자로 된 52dp 높이 버튼을 그린다. 고르면 진한 색 바탕에 체크 아이콘을 쓴다.
+  /// [UI/UX] "알아요"(초록)/"모르겠어요"(빨강) 버튼. 누르면 onTap을 부른다.
+  /// [이전] _NodeSheetState.build()
+  /// [이후] onTap(→ _NodeSheetState._mark())
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

@@ -1,3 +1,6 @@
+// [파일] lib/ui/compare_page.dart
+// [역할] "일반 RAG와 비교" 화면. 같은 질문을 일반 RAG(질문 그대로 검색 → 문장 답변)로 돌려,
+//        앱의 차별화 RAG 결과(구조·인용 검증)와 표로 나란히 비교해 보여 준다.
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/claude_client.dart';
@@ -23,16 +26,28 @@ class ComparePage extends StatefulWidget {
   State<ComparePage> createState() => _ComparePageState();
 }
 
+/// [클래스] 비교 화면의 상태(일반 RAG 답변 또는 오류 문구).
 class _ComparePageState extends State<ComparePage> {
+  /// [기능] 일반 RAG가 돌려준 답. null이면 아직 받는 중.
   BaselineAnswer? _answer;
+
+  /// [기능] 일반 RAG 실행 중 난 오류 문구.
   String? _error;
 
+  /// [기능] 화면이 처음 만들어질 때 일반 RAG 실행을 시작한다.
+  /// [UI/UX] 비교 화면에 들어오자마자 일반 RAG 답을 받아 오기 시작한다(로딩 표시).
+  /// [이전] Flutter 프레임워크(위젯 생성 시). 화면은 _AppShellState._compare()가 띄운다.
+  /// [이후] _start()
   @override
   void initState() {
     super.initState();
     _start();
   }
 
+  /// [기능] 이전 답·오류를 지우고 runBaseline()을 기다려 답을 _answer에, 실패 시 문구를 _error에 넣는다.
+  /// [UI/UX] 로딩 원이 돈 뒤 일반 RAG의 답이 카드로 뜨거나, 실패하면 오류 카드와 [다시 시도]가 보인다.
+  /// [이전] _ComparePageState.initState(), 사용자가 오류 카드의 [다시 시도]를 누를 때(onPressed)
+  /// [이후] widget.runBaseline()(→ StructuredSearch.runBaseline(), _AppShellState._compare()에서 넘김)
   Future<void> _start() async {
     setState(() {
       _answer = null;
@@ -48,6 +63,12 @@ class _ComparePageState extends State<ComparePage> {
     }
   }
 
+  /// [기능] 질문, 일반 RAG와 차별화 RAG를 검색·결과·근거로 비교한 표, 일반 RAG의 답(또는 로딩·오류),
+  ///      참고한 원문 목록, 두 방식의 차이 설명을 그린다.
+  /// [UI/UX] "일반 RAG와 비교" 화면. 차별화 RAG가 블록 수·원문 확인 인용 수에서 어떻게 다른지
+  ///      한눈에 비교하게 한다.
+  /// [이전] Flutter 프레임워크(위젯 생성 시, setState 후 다시 그릴 때)
+  /// [이후] _row(), _start()([다시 시도]), SectionTitle
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -150,6 +171,10 @@ class _ComparePageState extends State<ComparePage> {
     );
   }
 
+  /// [기능] 항목 이름·일반 RAG 값·차별화 RAG 값으로 표 한 줄을 만든다. header면 굵게, 차별화 칸은 파란색.
+  /// [UI/UX] 비교 표의 한 줄(머리줄, 검색, 결과, 근거)을 같은 모양으로 맞춰 보여 준다.
+  /// [이전] _ComparePageState.build()
+  /// [이후] 없음(위젯만 돌려준다)
   TableRow _row(
     BuildContext context,
     String label,

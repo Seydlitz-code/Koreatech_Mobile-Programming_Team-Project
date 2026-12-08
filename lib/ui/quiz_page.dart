@@ -1,3 +1,6 @@
+// [파일] lib/ui/quiz_page.dart
+// [역할] 퀴즈 화면. 문제를 준비(모으기·만들기)하는 진행 단계를 보여 주고, 객관식·OX·빈칸 문제를 풀게
+//        한 뒤 결과와 개념별 이해도 변화를 보여 준다. 점검 탭과 결과 지도에서 연다.
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/claude_client.dart';
@@ -8,6 +11,7 @@ import '../store.dart';
 import 'common.dart';
 import 'theme.dart';
 
+/// [기능] 퀴즈 문제를 준비하는 함수 형식. 단계가 바뀔 때마다 onStage로 알리고 문제 목록을 돌려준다.
 typedef QuizLoader =
     Future<List<QuizQuestion>> Function(
       void Function(QuizStage stage, String detail) onStage,
@@ -37,6 +41,7 @@ class QuizPage extends StatefulWidget {
   State<QuizPage> createState() => _QuizPageState();
 }
 
+/// [클래스] QuizPage의 상태: 준비 단계, 현재 문제 번호, 고른 답, 채점 결과 목록을 가진다.
 class _QuizPageState extends State<QuizPage> {
   List<QuizQuestion>? _questions;
   final _stages = <QuizStage, String>{};
@@ -50,18 +55,31 @@ class _QuizPageState extends State<QuizPage> {
   final _results = <(QuizQuestion, bool, ReviewChange)>[];
   var _done = false;
 
+  /// [기능] 화면이 처음 만들어질 때 문제 준비를 시작한다.
+  /// [UI/UX] 퀴즈 화면을 열자마자 "문제를 준비하고 있어요" 진행 단계가 움직이기 시작한다.
+  /// [이전] Flutter 프레임워크(위젯 생성 시)
+  /// [이후] _prepare()
   @override
   void initState() {
     super.initState();
     _prepare();
   }
 
+  /// [기능] 빈칸 입력 컨트롤러를 정리한다.
+  /// [UI/UX] 없음(화면을 닫을 때 메모리를 돌려준다)
+  /// [이전] Flutter 프레임워크(화면이 사라질 때)
+  /// [이후] 없음
   @override
   void dispose() {
     _cloze.dispose();
     super.dispose();
   }
 
+  /// [기능] widget.load로 문제를 준비하며 단계·세부 내용을 기록하고, 다 되면 풀기를 시작한다.
+  ///        AI·파이프라인 오류는 _error에 담는다.
+  /// [UI/UX] 준비 단계 타임라인을 갱신하고, 실패하면 오류 카드와 다시 시도 버튼을 띄운다.
+  /// [이전] _QuizPageState.initState(), 오류 카드의 다시 시도 버튼(ErrorCard.onRetry)
+  /// [이후] widget.load(→ AppShell._quiz에서 넘긴 QuizMaker.prepare()), _start()
   Future<void> _prepare() async {
     setState(() {
       _error = null;
@@ -85,6 +103,10 @@ class _QuizPageState extends State<QuizPage> {
     }
   }
 
+  /// [기능] 받은 문제 목록으로 첫 문제부터 새로 풀기 시작한다(결과 목록·완료 표시 초기화).
+  /// [UI/UX] 준비 화면이나 결과 화면에서 첫 문제 화면으로 바뀐다.
+  /// [이전] _QuizPageState._prepare(), 결과 화면의 "틀린 문제 다시 풀기" 버튼(_result)
+  /// [이후] _reset()
   void _start(List<QuizQuestion> qs) => setState(() {
     _questions = qs;
     _i = 0;
@@ -93,17 +115,27 @@ class _QuizPageState extends State<QuizPage> {
     _reset();
   });
 
+  /// [기능] 지금 문제의 고른 답·채점 여부·빈칸 입력을 비운다.
+  /// [UI/UX] 새 문제가 아무것도 고르지 않은 상태로 보인다.
+  /// [이전] _QuizPageState._start(), _next(), _report()
+  /// [이후] 없음(상태만 바꾼다)
   void _reset() {
     _response = null;
     _checked = false;
     _cloze.clear();
   }
 
+  /// [기능] 지금 풀고 있는 문제.
   QuizQuestion get _q => _questions![_i];
 
   /// 지금 문제에 답하기 전의 점검 기록. 신고하면 이 상태로 되돌린다.
   CheckEntry? _before;
 
+  /// [기능] 고른 답을 채점하고, 신고 대비로 이전 점검 기록을 남긴 뒤 이해도·복습 일정을 갱신해
+  ///        결과 목록에 넣는다.
+  /// [UI/UX] "정답 확인"을 누르면 정답·오답 색과 해설·근거 블록이 나타난다.
+  /// [이전] 사용자가 하단 "정답 확인" 버튼을 누를 때(_bottomBar의 onPressed)
+  /// [이후] QuizQuestion.grade(), AppStore.checkOf(), AppStore.answerQuiz()
   void _check() {
     final correct = _q.grade(_response!);
     _before = widget.store.checkOf(_q.concept);
@@ -114,6 +146,10 @@ class _QuizPageState extends State<QuizPage> {
     });
   }
 
+  /// [기능] 다음 문제로 넘어가고, 마지막 문제였으면 완료 상태로 바꾼다.
+  /// [UI/UX] "다음 문제"면 다음 문제가, "결과 보기"면 퀴즈 결과 화면이 나온다.
+  /// [이전] 사용자가 하단 "다음 문제/결과 보기" 버튼을 누를 때(_bottomBar의 onPressed)
+  /// [이후] _reset()
   void _next() => setState(() {
     if (_i + 1 >= _questions!.length) {
       _done = true;
@@ -124,6 +160,10 @@ class _QuizPageState extends State<QuizPage> {
   });
 
   /// "이 문제 이상해요": 지우고 다음 문제로. 결과에는 넣지 않는다.
+  /// [기능] 이미 채점했으면 결과와 이해도 변화를 되돌리고, 저장된 문제를 지운 뒤 목록에서 빼낸다.
+  /// [UI/UX] "이 문제는 다시 내지 않습니다." 스낵바를 띄우고 다음 문제(없으면 결과)로 넘어간다.
+  /// [이전] 사용자가 하단 "이 문제 이상해요" 버튼을 누를 때(_bottomBar의 onPressed)
+  /// [이후] AppStore.restoreCheck(), AppStore.deleteQuizItem(), _reset()
   void _report() {
     final q = _q;
     if (_checked) {
@@ -145,6 +185,10 @@ class _QuizPageState extends State<QuizPage> {
     });
   }
 
+  /// [기능] 상태에 따라 준비 화면·문제 화면·결과 화면 중 하나를 고르고 앱바와 하단 버튼 줄을 붙인다.
+  /// [UI/UX] 앱바에 "n / 전체"와 맞힘·틀림 색이 칠해진 진행 막대를 보여 준다.
+  /// [이전] Flutter 프레임워크(위젯 생성 시, setState 후 다시 그릴 때)
+  /// [이후] _preparing(), _question(), _result(), _bottomBar()
   @override
   Widget build(BuildContext context) {
     final qs = _questions;
@@ -208,6 +252,10 @@ class _QuizPageState extends State<QuizPage> {
     );
   }
 
+  /// [기능] 문제 준비 단계(QuizStage)마다 대기·진행·완료·실패 상태를 계산해 타임라인으로 그린다.
+  /// [UI/UX] "문제를 준비하고 있어요" 제목과 단계 타임라인, 실패 시 다시 시도 오류 카드를 보여 준다.
+  /// [이전] _QuizPageState.build()
+  /// [이후] StepTimeline, ErrorCard(다시 시도 → _prepare())
   Widget _preparing(BuildContext context) {
     final theme = Theme.of(context);
     return ListView(
@@ -248,6 +296,10 @@ class _QuizPageState extends State<QuizPage> {
     );
   }
 
+  /// [기능] 지금 문제의 개념·유형 태그, 질문, 답 입력 영역, 채점 뒤 피드백을 세로로 쌓는다.
+  /// [UI/UX] 문제 풀기 화면 본문. 정답 확인 뒤에는 정답 여부·해설·원문 근거가 아래에 붙는다.
+  /// [이전] _QuizPageState.build()
+  /// [이후] _answerInput(), _Feedback
   Widget _question(BuildContext context) {
     final theme = Theme.of(context);
     final q = _q;
@@ -292,6 +344,10 @@ class _QuizPageState extends State<QuizPage> {
   }
 
   /// 하단 고정 버튼 줄. Scaffold 아래에 두어 스낵바가 그 위에 뜨게 한다.
+  /// [기능] 채점 전에는 "정답 확인", 채점 뒤에는 "다음 문제/결과 보기" 버튼과 신고 버튼을 놓는다.
+  /// [UI/UX] 답을 고르기 전엔 정답 확인 버튼이 비활성이고, 왼쪽에 "이 문제 이상해요" 버튼이 있다.
+  /// [이전] _QuizPageState.build()
+  /// [이후] _report(), _check(), _next()
   Widget _bottomBar(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return SafeArea(
@@ -339,6 +395,11 @@ class _QuizPageState extends State<QuizPage> {
     );
   }
 
+  /// [기능] 문제 유형에 맞는 답 입력 위젯 목록을 만든다(객관식 선지, O/X 두 칸, 빈칸 입력란).
+  ///        채점 전·후로 선지의 바탕·테두리·아이콘 색을 달리 계산한다.
+  /// [UI/UX] 선지를 누르면 고른 표시가 되고, 정답 확인 뒤엔 정답은 초록, 내가 고른 오답은 빨강으로 보인다.
+  /// [이전] _QuizPageState._question()
+  /// [이후] 없음(위젯만 돌려준다. 선지를 누르면 _response만 바뀐다)
   List<Widget> _answerInput(BuildContext context, QuizQuestion q) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
@@ -346,6 +407,10 @@ class _QuizPageState extends State<QuizPage> {
     final answer = q.type == QuizType.mcq ? q.answerIndex : q.answerBool;
 
     // (바탕, 테두리, 글자, 상태 아이콘)
+    /// [기능] 선지 값 하나의 (바탕, 테두리, 글자색, 아이콘)을 채점 여부·정답·고른 답에 따라 정한다.
+    /// [UI/UX] 고른 선지, 정답, 틀린 선택을 색으로 구분해 보여 준다.
+    /// [이전] _answerInput 안의 option()
+    /// [이후] 없음(값만 돌려준다)
     (Color, Color, Color, IconData?) look(Object value) {
       if (!_checked) {
         return _response == value
@@ -381,6 +446,10 @@ class _QuizPageState extends State<QuizPage> {
       );
     }
 
+    /// [기능] 선지 하나를 둥근 카드 버튼으로 만든다. 채점 전에만 누를 수 있고 누르면 그 값을 답으로 고른다.
+    /// [UI/UX] 객관식 선지 줄, O/X 큰 버튼. 채점 뒤엔 오른쪽에 정답·오답 아이콘이 붙는다.
+    /// [이전] _answerInput()의 객관식·OX 분기
+    /// [이후] look()
     Widget option(
       Object value,
       Widget Function(Color fg) child, {
@@ -513,6 +582,11 @@ class _QuizPageState extends State<QuizPage> {
     };
   }
 
+  /// [기능] 결과 목록으로 정답 수, 개념별 맞힘·틀림 표시와 복습 변화 문구, 틀린 문제 목록을 만든다.
+  /// [UI/UX] "n문제 중 m개 정답" 카드, 개념별 이해도 변화 목록, 틀린 개념 지도 보기·틀린 문제 다시 풀기·
+  ///        점검으로 돌아가기 버튼을 보여 준다.
+  /// [이전] _QuizPageState.build()
+  /// [이후] widget.onAsk(→ AppShell._ask()), _start(), Navigator.pop
   Widget _result(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
@@ -529,6 +603,10 @@ class _QuizPageState extends State<QuizPage> {
         if (!r.$2) r.$1,
     ];
     final now = DateTime.now();
+    /// [기능] 개념의 마지막 답과 복습 변화로 "내일 다시 복습", "알아요로 변경", "n일 뒤 복습" 문구를 만든다.
+    /// [UI/UX] 결과 목록 각 개념 오른쪽의 상태 알약 글자.
+    /// [이전] _result()의 개념별 ListTile
+    /// [이후] 없음(값만 돌려준다)
     String changeText(ReviewChange c, bool lastOk) {
       if (!lastOk) return '내일 다시 복습';
       if (c.after == Understanding.known && c.before != Understanding.known) {
@@ -645,6 +723,10 @@ class _Feedback extends StatelessWidget {
   final PdfDoc? doc;
   final void Function(PdfDoc doc, int page, String quote) onOpenSource;
 
+  /// [기능] 문제 유형에 맞춰 정답을 글로 만든다(객관식 "n번 선지", OX "O/X", 빈칸 정답어).
+  /// [UI/UX] 틀렸을 때 "정답은 …" 띠에 들어가는 글자.
+  /// [이전] _Feedback.build()
+  /// [이후] 없음(값만 돌려준다)
   String get _answerText => switch (question.type) {
     QuizType.mcq =>
       '${question.answerIndex + 1}번 ${question.choices[question.answerIndex]}',
@@ -652,6 +734,10 @@ class _Feedback extends StatelessWidget {
     QuizType.cloze => question.answer,
   };
 
+  /// [기능] 정답 여부 띠, 해설, 원문 인용 블록, 원문 보기 버튼을 세로로 그린다.
+  /// [UI/UX] 정답 확인 뒤 문제 아래에 붙는 피드백. "원문 보기"를 누르면 PDF 뷰어로 간다.
+  /// [이전] _QuizPageState._question()에서 _Feedback 생성 시
+  /// [이후] onOpenSource(→ AppShell._open(), PDF 뷰어)
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

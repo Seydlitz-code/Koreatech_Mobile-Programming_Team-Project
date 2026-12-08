@@ -1,3 +1,6 @@
+// [파일] lib/ui/structure/roadmap_view.dart
+// [역할] AI가 만든 결과 구조 중 '이수 로드맵(roadmap)' 종류를 학기 순 세로 타임라인으로 그리는 화면 조각.
+//        과목 한 줄 카드(CourseTile)도 여기 있으며 졸업 수강 계획(PlanView)도 함께 쓴다.
 import 'package:material_ui/material_ui.dart';
 
 import '../../ai/structure.dart';
@@ -8,8 +11,15 @@ import 'structure_view.dart';
 class RoadmapView extends StatelessWidget {
   const RoadmapView({super.key, required this.ctx});
 
+  /// [기능] 구조·저장소·블록 탭 콜백을 묶은 공통 문맥.
   final NodeContext ctx;
 
+  /// [기능] ctx.structure.groups(학기 이름, 과목 노드 목록)를 받아 학기마다 점·세로선과
+  ///        학기 이름, 과목 카드들을 한 덩어리로 그려 세로로 쌓는다.
+  /// [UI/UX] 학기 순 타임라인이 보이고, 각 학기 아래 과목 카드에 이수 상태 꼬리표가 붙는다.
+  ///        과목을 누르면 근거 시트(NodeSheet)가 열린다.
+  /// [이전] Flutter 프레임워크(위젯 생성 시) ← _StructureViewState.build()가 StructureKind.roadmap일 때 생성
+  /// [이후] KnowledgeStructure.groups, CourseTile
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -78,9 +88,18 @@ class RoadmapView extends StatelessWidget {
 class CourseTile extends StatelessWidget {
   const CourseTile({super.key, required this.node, required this.ctx});
 
+  /// [기능] 이 줄에 그릴 과목 노드.
   final StructureNode node;
+
+  /// [기능] 구조·저장소·블록 탭 콜백을 묶은 공통 문맥.
   final NodeContext ctx;
 
+  /// [기능] ctx.statusOf()로 과목의 이수 상태(완료/미이수/목표/추천)를 구해 상태별 색을 고르고,
+  ///        과목명·상태 꼬리표·두 줄 설명이 든 카드를 만든다.
+  /// [UI/UX] 과목 카드 한 장. 완료·미이수는 학습 색, 목표 과목은 테두리와 바탕을 강조하며,
+  ///        카드를 누르면 근거 시트(NodeSheet)가 열린다.
+  /// [이전] RoadmapView.build(), PlanView.build()(재수강 추천 목록)
+  /// [이후] NodeContext.statusOf(), StudyColors.from(), ctx.onTap(→ _StructureViewState._showNode)
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;

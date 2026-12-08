@@ -1,3 +1,6 @@
+// [파일] lib/ui/structure/plan_view.dart
+// [역할] AI가 만든 결과 구조 중 '졸업 수강 계획(plan)' 종류를 그리는 화면 조각.
+//        이수 학점 진행 막대(내 이수 내역으로 다시 계산), 재수강 추천 과목, 남은 학기별 과목 칩을 보여 준다.
 import 'package:material_ui/material_ui.dart';
 
 import '../../ai/pipeline.dart' show courseMetrics;
@@ -10,8 +13,16 @@ import 'structure_view.dart';
 class PlanView extends StatelessWidget {
   const PlanView({super.key, required this.ctx});
 
+  /// [기능] 구조·저장소·블록 탭 콜백을 묶은 공통 문맥.
   final NodeContext ctx;
 
+  /// [기능] 저장소의 이수 내역(store.courses())으로 학점 지표를 courseMetrics()로 다시 계산하고,
+  ///        재수강 역할 노드와 학기 그룹(재수강 제외)을 골라 학점 카드·재수강 추천·남은 학기 목록을 만든다.
+  /// [UI/UX] 영역별 '이수/필요 학점' 진행 막대 카드, '재수강 추천' 과목 카드(CourseTile), '남은 학기'별
+  ///        과목 칩이 차례로 보이고, 과목을 누르면 근거 시트(NodeSheet)가 열린다.
+  /// [이전] Flutter 프레임워크(위젯 생성 시) ← _StructureViewState.build()가 StructureKind.plan일 때 생성
+  /// [이후] AppStore.courses(), courseMetrics(), KnowledgeStructure.withRole()/groups, _n(),
+  ///        SectionTitle, CourseTile, ctx.onTap(→ _StructureViewState._showNode)
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -129,6 +140,10 @@ class PlanView extends StatelessWidget {
     );
   }
 
+  /// [기능] 학점 숫자를 글자로 바꾼다. 정수면 소수점 없이, 아니면 소수 첫째 자리까지.
+  /// [UI/UX] '130 / 130', '64.5 / 130'처럼 학점이 깔끔하게 보이게 한다.
+  /// [이전] PlanView.build()
+  /// [이후] 없음(값만 돌려준다)
   static String _n(double v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 }

@@ -1,3 +1,6 @@
+// [파일] lib/ai/openai_client.dart
+// [역할] OpenAI Chat Completions API를 HTTP로 불러 스키마에 맞는 JSON을 받아 오는 클라이언트.
+//        JsonModel을 구현해 Claude 대신 끼워 쓸 수 있다.
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -12,6 +15,7 @@ import 'http_retry.dart';
 /// - 생각 깊이는 `reasoning_effort`로 조절
 /// - 연결 실패, 429, 5xx는 잠깐 기다렸다가 한 번 더 시도한다
 class OpenAiClient implements JsonModel {
+  /// [기능] API 키와 모델·시간 제한 설정으로 클라이언트를 만든다. httpClient를 안 주면 새로 만든다.
   OpenAiClient({
     required this.apiKey,
     http.Client? httpClient,
@@ -32,6 +36,12 @@ class OpenAiClient implements JsonModel {
     'https://api.openai.com/v1/chat/completions',
   );
 
+  /// [기능] Chat Completions 요청 본문(모델, 메시지, reasoning_effort, json_schema 형식)을 만들어 POST하고,
+  ///        연결 실패·HTTP 오류는 ClaudeException으로 바꾸며 성공 응답은 JSON 맵으로 꺼내 돌려준다.
+  /// [UI/UX] OpenAI를 고른 사용자의 질문·비교·퀴즈 생성 결과를 받아 오고, 실패하면 이유를 한국어로 알린다.
+  /// [이전] StructuredSearch.run(), StructuredSearch.rerank(), StructuredSearch.runBaseline(),
+  ///      QuizMaker._make()(JsonModel.complete로 호출)
+  /// [이후] postWithRetry(), _httpError(), parseCompletion()
   @override
   Future<Map<String, Object?>> complete({
     required String system,
@@ -84,6 +94,10 @@ class OpenAiClient implements JsonModel {
   }
 
   /// 응답에서 JSON 본문을 꺼낸다. 순수 함수라 테스트할 수 있다.
+  /// [기능] 첫 choice의 refusal·finish_reason(length)을 검사해 예외를 던지고, message.content를 JSON 맵으로 디코드한다.
+  /// [UI/UX] 답할 수 없는 질문이나 너무 긴 답일 때 "질문을 바꿔 보세요" 같은 안내가 뜨게 한다.
+  /// [이전] complete()
+  /// [이후] 없음(값만 돌려준다, 실패 시 ClaudeException)
   static Map<String, Object?> parseCompletion(Map<String, Object?> res) {
     final choices = res['choices'];
     if (choices is! List || choices.isEmpty || choices.first is! Map) {
@@ -105,6 +119,10 @@ class OpenAiClient implements JsonModel {
     }
   }
 
+  /// [기능] 실패한 HTTP 응답의 상태 코드와 본문의 error.code·message로 사용자용 한국어 오류 문구를 만든다.
+  /// [UI/UX] 키 오류·크레딧 부족(insufficient_quota)·요청 과다·서버 장애를 구분한 안내가 뜬다.
+  /// [이전] complete()
+  /// [이후] 없음(값만 돌려준다)
   static String _httpError(http.Response res, String text) {
     String? detail;
     String? code;

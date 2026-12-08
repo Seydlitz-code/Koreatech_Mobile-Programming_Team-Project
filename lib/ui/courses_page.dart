@@ -1,3 +1,6 @@
+// [파일] lib/ui/courses_page.dart
+// [역할] 설정의 "학업 정보" 화면. 들은 과목·성적·학기·학점·이수구분을 입력·삭제하고 목록으로 보여 준다.
+//        저장한 과목은 선수과목 로드맵과 졸업 수강 계획의 입력으로 쓰인다.
 import 'package:material_ui/material_ui.dart';
 
 import '../store.dart';
@@ -12,13 +15,27 @@ class CoursesPage extends StatefulWidget {
   State<CoursesPage> createState() => _CoursesPageState();
 }
 
+/// [클래스] 이수 내역 화면의 상태(입력칸 컨트롤러와 고른 이수구분).
 class _CoursesPageState extends State<CoursesPage> {
+  /// [기능] 과목명 입력칸.
   final _name = TextEditingController();
+
+  /// [기능] 성적 입력칸(비우면 수강 중).
   final _grade = TextEditingController();
+
+  /// [기능] 학기 입력칸.
   final _term = TextEditingController();
+
+  /// [기능] 학점 입력칸(기본 3).
   final _credits = TextEditingController(text: '3');
+
+  /// [기능] 드롭다운에서 고른 이수구분.
   String? _category;
 
+  /// [기능] 화면이 닫힐 때 입력칸 컨트롤러 네 개를 정리한다.
+  /// [UI/UX] 없음(메모리 누수를 막는다)
+  /// [이전] Flutter 프레임워크(위젯이 화면에서 빠질 때)
+  /// [이후] 없음
   @override
   void dispose() {
     _name.dispose();
@@ -28,6 +45,12 @@ class _CoursesPageState extends State<CoursesPage> {
     super.dispose();
   }
 
+  /// [기능] 과목명이 비어 있지 않으면 입력값(성적·학기·학점·이수구분)으로 과목을 저장하고
+  ///      과목명·성적 칸을 비운 뒤 다시 그린다. 학점은 숫자가 아니면 0.
+  /// [UI/UX] [추가]를 누르면 아래 목록에 과목이 바로 나타나고, 학기·학점·이수구분은 남겨 둬
+  ///      같은 학기 과목을 연달아 넣기 쉽다.
+  /// [이전] 사용자가 [추가] 버튼을 누를 때(onPressed)
+  /// [이후] AppStore.addCourse()
   void _add() {
     if (_name.text.trim().isEmpty) return;
     widget.store.addCourse(
@@ -42,9 +65,19 @@ class _CoursesPageState extends State<CoursesPage> {
     setState(() {});
   }
 
+  /// [기능] 학점 v가 정수면 소수점 없이(3.0 → "3"), 아니면 그대로(1.5 → "1.5") 글자로 바꾼다.
+  /// [UI/UX] 과목 줄에 "3학점"처럼 깔끔하게 보이게 한다.
+  /// [이전] _CoursesPageState.build()(과목 줄의 부제)
+  /// [이후] 없음(값만 돌려준다)
   static String _num(double v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
+  /// [기능] 안내 문구, 과목명·성적·학기·학점 입력칸, 이수구분 드롭다운, [추가] 버튼, 저장된 과목 목록을 그린다.
+  ///      목록 줄은 성적(F면 빨강, 비면 "수강중"), 학기·이수구분·학점, 삭제 버튼으로 이루어진다.
+  /// [UI/UX] "내 이수 내역" 화면. 과목을 넣고 지우면 목록이 즉시 바뀐다.
+  /// [이전] Flutter 프레임워크(위젯 생성 시, setState 후 다시 그릴 때).
+  ///      화면은 _SettingsPageState._open()이 띄운다.
+  /// [이후] AppStore.courses(), _add(), _num(), AppStore.removeCourse()(삭제 버튼)
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;

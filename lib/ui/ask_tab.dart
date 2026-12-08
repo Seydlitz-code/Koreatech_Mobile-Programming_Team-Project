@@ -1,3 +1,6 @@
+// [파일] lib/ui/ask_tab.dart
+// [역할] 홈 탭 화면. 질문 입력 카드(찾을 범위 선택), 자주 하는 질문, 자료함 요약, 최근 만든 지도를
+//        보여 주고 질문을 AppShell로 넘긴다. 지도 종류별 아이콘(kindIcon)도 여기서 정한다.
 import 'package:material_ui/material_ui.dart';
 
 import '../ai/structure.dart';
@@ -44,12 +47,18 @@ class AskTab extends StatefulWidget {
   State<AskTab> createState() => _AskTabState();
 }
 
+/// [클래스] AskTab의 상태. 질문 입력 칸과 AI가 근거를 찾을 범위를 들고 있다.
 class _AskTabState extends State<AskTab> {
+  /// [기능] 질문 입력 칸 컨트롤러.
   final _query = TextEditingController();
 
   /// AI가 근거를 찾을 폴더와 파일.
   SearchScope _scope = SearchScope.all;
 
+  /// [기능] 문서·폴더 목록이 바뀌면 찾을 범위를 새 목록에 맞춘다.
+  /// [UI/UX] 자료함이 바뀌어도 범위 칩과 "자료 n개에서 찾기" 표시가 맞게 유지된다.
+  /// [이전] Flutter 프레임워크(부모 AppShell이 다시 그려 새 위젯을 줄 때)
+  /// [이후] SearchScope.fitTo()
   @override
   void didUpdateWidget(AskTab oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -59,28 +68,54 @@ class _AskTabState extends State<AskTab> {
     }
   }
 
+  /// [기능] 지금 범위에 들어가는 문서 목록을 돌려준다.
+  /// [UI/UX] 질문이 고른 범위의 자료에서만 근거를 찾게 한다.
+  /// [이전] _ready, _submit()
+  /// [이후] SearchScope.docsIn()
   List<PdfDoc> get _scoped => _scope.docsIn(widget.docs);
 
   /// 범위 안에서 색인이 끝난 문서 수.
+  /// [기능] 범위 문서 중 색인 완료된 것의 개수를 센다.
+  /// [UI/UX] "자료 n개에서 찾기" 표시와 질문 버튼 활성화 여부를 정한다.
+  /// [이전] _submit(), build()
+  /// [이후] _scoped
   int get _ready => _scoped.where((d) => d.isIndexed).length;
 
+  /// [기능] 화면이 사라질 때 질문 입력 컨트롤러를 정리한다.
+  /// [UI/UX] 없음
+  /// [이전] Flutter 프레임워크(위젯이 화면에서 사라질 때)
+  /// [이후] 없음
   @override
   void dispose() {
     _query.dispose();
     super.dispose();
   }
 
+  /// [기능] 입력한 질문이 비어 있지 않고 범위에 색인된 자료가 있으면 질문과 범위 문서를 넘긴다.
+  /// [UI/UX] 질문하기(↑) 버튼이나 키보드 전송을 누르면 결과(지식 지도) 화면으로 넘어간다.
+  /// [이전] 사용자가 질문하기 버튼을 누르거나 키보드 전송을 누를 때(onPressed, onSubmitted)
+  /// [이후] _ready, _scoped, onAsk(→ _AppShellState._ask())
   void _submit() {
     final q = _query.text.trim();
     if (q.isEmpty || (widget.docs.isNotEmpty && _ready == 0)) return;
     widget.onAsk(q, _scoped);
   }
 
+  /// [기능] 고른 예시 질문을 입력 칸에 넣고 커서를 끝으로 옮긴다.
+  /// [UI/UX] '자주 하는 질문' 카드를 누르면 그 질문이 입력창에 채워진다(바로 보내지는 않음).
+  /// [이전] 사용자가 자주 하는 질문 카드를 누를 때(InkWell onTap)
+  /// [이후] 없음(setState만 한다)
   void _pick(String q) => setState(() {
     _query.text = q;
     _query.selection = TextSelection.collapsed(offset: q.length);
   });
 
+  /// [기능] 제목·설정 버튼, 질문 작성 카드, 범위 고르기, 자주 하는 질문, 내 자료함, 최근 지도를 그린다.
+  /// [UI/UX] 홈 화면 전체. 질문이 비었거나 범위에 자료가 없으면 질문 버튼이 꺼진다.
+  ///      자료함 항목은 자료함 탭으로, 최근 지도는 그 지도로 이동한다.
+  /// [이전] Flutter 프레임워크(위젯 생성 시, setState 후 다시 그릴 때)
+  /// [이후] ScopePicker, _submit(), _pick(), kindIcon(), onOpenSettings(→ _AppShellState._openSettings()),
+  ///      onOpenDocs(자료함 탭 전환), onOpenMap(→ _AppShellState._openMap())
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -323,6 +358,10 @@ class _AskTabState extends State<AskTab> {
   }
 }
 
+/// [기능] 지도 종류(개념 지도/트리/흐름/로드맵/계획)에 맞는 아이콘을 돌려준다.
+/// [UI/UX] 최근 지도·지도 탭 목록에서 종류를 아이콘으로 한눈에 구분하게 한다.
+/// [이전] _AskTabState.build(), MapsTab.build()
+/// [이후] 없음(값만 돌려준다)
 IconData kindIcon(StructureKind k) => switch (k) {
   StructureKind.conceptMap => Icons.hub_outlined,
   StructureKind.tree => Icons.account_tree_outlined,

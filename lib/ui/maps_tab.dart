@@ -1,3 +1,6 @@
+// [파일] lib/ui/maps_tab.dart
+// [역할] 지도 탭 화면. 질문해서 만든(저장된) 지식 지도 목록을 보여 주고, 열기·삭제를 받아
+//        AppShell의 콜백으로 넘긴다.
 import 'package:material_ui/material_ui.dart';
 
 import '../store.dart';
@@ -17,6 +20,11 @@ class MapsTab extends StatelessWidget {
   final void Function(SavedMap) onOpen;
   final void Function(SavedMap) onDelete;
 
+  /// [기능] 저장된 지도 목록을 받아 머리글과 지도 카드 목록(없으면 빈 화면 안내)을 그린다.
+  /// [UI/UX] 각 지도는 종류 아이콘·제목·종류·날짜·질문으로 보이고, 누르면 열리며 휴지통 아이콘으로 삭제한다.
+  /// [이전] Flutter 프레임워크(AppShell이 다시 그릴 때 위젯 생성)
+  /// [이후] kindIcon(), _date(), onOpen(→ _AppShellState._openMap()),
+  ///      onDelete(→ _AppShellState._confirmDeleteMap())
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -69,5 +77,9 @@ class MapsTab extends StatelessWidget {
     );
   }
 
+  /// [기능] 날짜를 "M월 D일" 문자열로 바꾼다.
+  /// [UI/UX] 지도 목록에 만든 날짜가 짧게 보인다.
+  /// [이전] MapsTab.build()
+  /// [이후] 없음(값만 돌려준다)
   static String _date(DateTime d) => '${d.month}월 ${d.day}일';
 }

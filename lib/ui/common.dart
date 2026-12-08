@@ -1,16 +1,28 @@
+// [파일] lib/ui/common.dart
+// [역할] 여러 화면이 같이 쓰는 공통 UI 부품 모음(폴더 칩, 제목, 빈 화면, 묶음 카드, 알약, 인용 블록,
+//        단계 타임라인, 진행 막대, 오류 카드, PDF 암호 대화상자, 상태 띠)과 간격 규칙(AppSpace).
+//        화면마다 모양이 달라지지 않도록 한곳에서 정의한다.
 import 'package:material_ui/material_ui.dart';
 
 import '../db.dart';
 import 'theme.dart';
 
 /// 진행 중인 색인 작업 표시용.
+/// [클래스] 색인 중인 PDF의 제목·설명·진행 쪽수(done/total)를 담는 상태 객체.
 class IndexJob {
+  /// [기능] 제목과 선택적 설명으로 색인 작업 표시 객체를 만든다(진행 수는 0에서 시작).
   IndexJob(this.title, {this.note});
+
+  /// [기능] 진행 카드에 보일 작업 제목(보통 PDF 파일명).
   final String title;
 
   /// 제목 아래 한 줄 설명(예: "기본 대학요람 2/6권").
   final String? note;
+
+  /// [기능] 지금까지 색인한 쪽 수.
   int done = 0;
+
+  /// [기능] 전체 쪽 수. 0이면 아직 준비 중.
   int total = 0;
 }
 
@@ -37,6 +49,11 @@ class FolderChips extends StatelessWidget {
   /// 칩 줄 끝에 붙일 것(예: 새 폴더 칩).
   final Widget? trailing;
 
+  /// [기능] '전체' 칩과 폴더마다 칩을 가로로 늘어놓고, counts가 있으면 이름 옆에 문서 수를 붙인다.
+  /// [UI/UX] 자료함·검색 범위에서 폴더를 한 번 눌러 고른다. 폴더가 많으면 옆으로 밀어 본다.
+  ///      고른 칩이 강조되고 누르면 onSelected로 그 폴더(전체는 null)를 알린다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _DocumentTabState, ScopePicker
+  /// [이후] 칩을 누르면 onSelected 콜백(부모가 넘긴 폴더 선택 처리)
   @override
   Widget build(BuildContext context) {
     String label(DocFolder? f) {
@@ -71,6 +88,10 @@ class FolderChips extends StatelessWidget {
 }
 
 /// 폴더 종류별 아이콘.
+/// [기능] 폴더 종류(대학요람·강의자료·과목)를 받아 그에 맞는 아이콘을 돌려준다.
+/// [UI/UX] 자료함 폴더 줄 앞 아이콘 타일로 폴더 종류를 한눈에 구분하게 한다.
+/// [이전] _DocumentTabState(폴더 목록 줄의 IconTile)
+/// [이후] 없음(값만 돌려준다)
 IconData folderIcon(DocFolder f) => switch (f.kind) {
   FolderKind.handbook => Icons.school_outlined,
   FolderKind.lecture => Icons.menu_book_outlined,
@@ -78,6 +99,7 @@ IconData folderIcon(DocFolder f) => switch (f.kind) {
 };
 
 /// 간격 규칙(4의 배수). 화면 좌우 여백은 [screen].
+/// [클래스] 앱 전체에서 쓰는 여백 상수 모음. 화면마다 간격이 들쭉날쭉하지 않게 한다.
 abstract final class AppSpace {
   static const xs = 4.0;
   static const sm = 8.0;
@@ -102,6 +124,10 @@ class PageHeader extends StatelessWidget {
   final String subtitle;
   final Widget? trailing;
 
+  /// [기능] 큰 제목과 회색 설명을 세로로 쌓고, 오른쪽에 trailing을 붙인 머리 영역을 만든다.
+  /// [UI/UX] 탭 맨 위에 "이 화면이 무엇인지"를 큰 글씨로 알려 준다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 현재 lib 안에는 PageHeader를 쓰는 화면이 없다.
+  /// [이후] 없음(위젯만 돌려준다)
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -139,6 +165,11 @@ class SectionTitle extends StatelessWidget {
   final String text;
   final Widget? trailing;
 
+  /// [기능] 높이 40의 한 줄 소제목을 그리고, 오른쪽에 trailing(버튼 등)을 둔다. 길면 말줄임.
+  /// [UI/UX] 목록 구역의 이름("최근 질문", "검색 결과 N건" 등)을 같은 모양으로 보여 준다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _AskTabState, _SearchTabState,
+  ///      _DocumentTabState._sectionTitle(), _ComparePageState, PlanView 등
+  /// [이후] 없음(위젯만 돌려준다)
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -169,6 +200,12 @@ class IndexProgress extends StatelessWidget {
 
   final IndexJob job;
 
+  /// [기능] job의 done/total로 진행률을 계산해 제목·퍼센트·설명·진행 막대를 그린다.
+  ///      total이 0이면 "준비 중…"과 움직이는 막대를 보인다.
+  /// [UI/UX] PDF를 추가할 때 자료함 위에 "'파일명' 색인 중 (3/10쪽) 30%" 카드가 떠서
+  ///      얼마나 남았는지 알려 준다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _DocumentTabState
+  /// [이후] 없음(위젯만 돌려준다)
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -241,6 +278,11 @@ class EmptyState extends StatelessWidget {
   final String message;
   final Widget? action;
 
+  /// [기능] 원형 아이콘 타일, 가운데 정렬 설명, 선택적 action 버튼을 세로로 그린다.
+  /// [UI/UX] 목록이 비었을 때 빈 화면 대신 "무엇을 하면 되는지" 안내를 가운데에 보여 준다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _AskTabState, _SearchTabState,
+  ///      _DocumentTabState, CheckTab, MapsTab, _TrashPageState
+  /// [이후] 없음(위젯만 돌려준다)
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -289,6 +331,11 @@ class GroupCard extends StatelessWidget {
   /// 흰 면 + 1px 테두리(누르는 카드). 아니면 옅은 색 면.
   final bool outlined;
 
+  /// [기능] children을 둥근 면 하나에 세로로 넣고 사이사이에 구분선을 끼운다.
+  /// [UI/UX] 설정 메뉴·문서 목록·휴지통처럼 여러 줄을 카드 하나로 깔끔하게 묶어 보여 준다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _SettingsPageState,
+  ///      _AiSettingsPageState, _TrashPageState, _AskTabState 등
+  /// [이후] 없음(위젯만 돌려준다)
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -319,6 +366,11 @@ class IconTile extends StatelessWidget {
   final IconData icon;
   final PillTone tone;
 
+  /// [기능] tone 색으로 칠한 40x40 둥근 사각형 안에 아이콘을 넣어 돌려준다.
+  /// [UI/UX] 목록 줄 앞에 같은 크기의 아이콘 타일을 두어 줄 종류를 알아보기 쉽게 한다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _MenuTile, _TrashRow,
+  ///      _DocumentTabState, _AskTabState, MapsTab
+  /// [이후] PillTone.colors()
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = tone.colors(context);
@@ -334,6 +386,7 @@ class IconTile extends StatelessWidget {
   }
 }
 
+/// [클래스] 알약·아이콘 타일·상태 띠의 색 톤(기본, 앎, 모름, 경고, 중립).
 enum PillTone {
   primary,
   known,
@@ -341,6 +394,10 @@ enum PillTone {
   warn,
   neutral;
 
+  /// [기능] 현재 테마에서 이 톤에 맞는 (배경색, 글자색) 짝을 돌려준다.
+  /// [UI/UX] 같은 톤이면 어느 화면에서든 같은 색으로 보이고, 다크 모드에서도 대비가 유지된다.
+  /// [이전] IconTile.build(), StatusPill.build(), StatusBand.build()
+  /// [이후] StudyColors.from()
   (Color, Color) colors(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final study = StudyColors.from(context);
@@ -367,6 +424,11 @@ class StatusPill extends StatelessWidget {
   final PillTone tone;
   final IconData? icon;
 
+  /// [기능] tone 색의 둥근 알약 안에 선택적 아이콘과 한 줄 글자를 넣어 돌려준다.
+  /// [UI/UX] "12쪽", "키 저장됨", "원문 확인됨" 같은 짧은 상태를 작은 배지로 보여 준다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: QuoteBlock, _ProviderCard,
+  ///      SearchResultCard, _QuizPageState, _DocumentTabState 등
+  /// [이후] PillTone.colors()
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = tone.colors(context);
@@ -422,6 +484,13 @@ class QuoteBlock extends StatelessWidget {
   final String verifiedText;
   final String unverifiedText;
 
+  /// [기능] 왼쪽 파란 줄이 있는 상자에 인용문을 넣고, verified·source가 있으면
+  ///      원문 확인 알약과 출처 글자를 아래에 붙인다.
+  /// [UI/UX] AI가 뽑은 근거 문장이 실제 PDF에 있는지(원문 확인됨/근거 미확인)와
+  ///      어느 자료 몇 쪽인지 함께 보여 줘 답을 믿을 수 있게 한다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _NodeSheetState(지도 시트),
+  ///      _Feedback(퀴즈 피드백)
+  /// [이후] StatusPill(원문 확인 알약)
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -466,9 +535,12 @@ class QuoteBlock extends StatelessWidget {
   }
 }
 
+/// [클래스] 타임라인 단계의 상태(완료, 진행 중, 대기, 실패).
 enum StepStatus { done, running, waiting, failed }
 
+/// [클래스] StepTimeline에 넣을 한 단계(제목, 상태, 선택적 설명).
 class TimelineStep {
+  /// [기능] 제목·상태·설명으로 단계 하나를 만든다.
   const TimelineStep(this.title, this.state, {this.detail});
   final String title;
   final StepStatus state;
@@ -481,6 +553,12 @@ class StepTimeline extends StatelessWidget {
 
   final List<TimelineStep> steps;
 
+  /// [기능] steps를 위에서 아래로 그리며, 왼쪽에 상태 표시 원과 다음 단계까지 잇는 선을,
+  ///      오른쪽에 제목(상태별 색)과 설명을 둔다.
+  /// [UI/UX] AI 처리·퀴즈 준비가 지금 몇 번째 단계인지(완료 체크, 진행 중 회전, 실패 느낌표)
+  ///      한눈에 보여 줘 기다리는 동안 답답하지 않게 한다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _ProgressView(결과 화면), _QuizPageState
+  /// [이후] _mark(), StudyColors.from()
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -549,6 +627,10 @@ class StepTimeline extends StatelessWidget {
     );
   }
 
+  /// [기능] 단계 상태 s에 맞는 26dp 원 표시(완료=체크, 진행=회전 표시, 실패=느낌표, 대기=빈 테두리)를 만든다.
+  /// [UI/UX] 타임라인 왼쪽 동그라미로 각 단계의 상태를 색과 모양으로 구분해 준다.
+  /// [이전] StepTimeline.build()
+  /// [이후] 없음(위젯만 돌려준다)
   Widget _mark(StepStatus s, ColorScheme cs, StudyColors study) {
     Widget circle(Color bg, Widget child) => Container(
       width: 26,
@@ -606,6 +688,11 @@ class SegmentProgress extends StatelessWidget {
   /// 주면 done 대신 이 값으로 칸 색을 정한다.
   final List<bool?>? marks;
 
+  /// [기능] total개의 칸을 가로로 나눠 그리고, done·active 또는 marks(맞힘/틀림)에 따라 칸 색을 정한다.
+  /// [UI/UX] 퀴즈 몇 번째 문제인지, 맞힌 문제는 초록·틀린 문제는 빨강으로, AI 처리 단계는
+  ///      채워진 칸으로 진행 정도를 보여 준다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _QuizPageState, _ProgressView
+  /// [이후] StudyColors.from()
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -659,6 +746,10 @@ class ErrorCard extends StatelessWidget {
   final VoidCallback? onRetry;
   final String retryLabel;
 
+  /// [기능] 오류 아이콘과 message를 붉은 카드에 넣고, onRetry가 있으면 [다시 시도] 버튼을 붙인다.
+  /// [UI/UX] AI 호출 등이 실패했을 때 이유를 보여 주고 버튼 한 번으로 다시 시도하게 한다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _ProgressView(결과 화면), _QuizPageState
+  /// [이후] 버튼을 누르면 onRetry 콜백(예: _QuizPageState._prepare())
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -703,6 +794,10 @@ class ErrorCard extends StatelessWidget {
 
 /// 암호 PDF의 암호를 묻는다. 취소하면 null.
 /// pdfrx는 암호가 틀리면 같은 함수를 다시 부르므로 [retry]로 틀렸다는 안내를 띄운다.
+/// [기능] 파일명과 재시도 여부를 받아 암호 입력 대화상자를 띄우고, 입력한 암호(취소 시 null)를 돌려준다.
+/// [UI/UX] 암호 걸린 PDF를 추가하거나 열 때 "PDF 암호" 창이 뜨고, 틀리면 빨간 안내가 함께 보인다.
+/// [이전] _AppShellState._passwordProvider()(PDF 추가·재색인 시), _ViewerPageState._passwordProvider()
+/// [이후] showDialog(→ _PasswordDialog)
 Future<String?> askPdfPassword(
   BuildContext context,
   String fileName, {
@@ -712,6 +807,7 @@ Future<String?> askPdfPassword(
   builder: (_) => _PasswordDialog(fileName: fileName, retry: retry),
 );
 
+/// [클래스] PDF 암호를 입력받는 대화상자 위젯(askPdfPassword가 띄운다).
 class _PasswordDialog extends StatefulWidget {
   const _PasswordDialog({required this.fileName, required this.retry});
 
@@ -722,21 +818,35 @@ class _PasswordDialog extends StatefulWidget {
   State<_PasswordDialog> createState() => _PasswordDialogState();
 }
 
+/// [클래스] 암호 입력칸 상태를 가진 _PasswordDialog의 State.
 class _PasswordDialogState extends State<_PasswordDialog> {
+  /// [기능] 암호 입력칸의 글자를 담는 컨트롤러.
   final _controller = TextEditingController();
 
+  /// [기능] 대화상자가 닫힐 때 입력 컨트롤러를 정리한다.
+  /// [UI/UX] 없음(메모리 누수를 막는다)
+  /// [이전] Flutter 프레임워크(위젯이 화면에서 빠질 때)
+  /// [이후] 없음
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// [기능] 입력한 암호가 비어 있지 않으면 그 값을 결과로 대화상자를 닫는다.
+  /// [UI/UX] [확인]이나 키보드 완료를 누르면 창이 닫히고 PDF 열기가 이어진다. 빈칸이면 아무 일도 없다.
+  /// [이전] 사용자가 [확인] 버튼을 누를 때(onPressed), 입력칸에서 완료를 누를 때(onSubmitted)
+  /// [이후] Navigator.pop(→ askPdfPassword()가 암호를 돌려받음)
   void _submit() {
     final v = _controller.text;
     if (v.isEmpty) return;
     Navigator.pop(context, v);
   }
 
+  /// [기능] 파일명 안내, (재시도면) 틀렸다는 빨간 문구, 가려진 암호 입력칸, [취소]/[확인] 버튼을 그린다.
+  /// [UI/UX] 암호 PDF를 열 때 뜨는 "PDF 암호" 창. 입력칸에 바로 커서가 가 있다.
+  /// [이전] Flutter 프레임워크(대화상자를 그릴 때, setState 후 다시 그릴 때)
+  /// [이후] _submit(), Navigator.pop(취소 → null)
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -793,6 +903,10 @@ class StatusBand extends StatelessWidget {
   final bool error;
   final Key? textKey;
 
+  /// [기능] 아이콘과 굵은 글자를 tone 색(error면 오류색) 띠에 넣어 돌려준다.
+  /// [UI/UX] "현재 사용 중: Claude", 키 확인 결과, 퀴즈 정답 여부를 눈에 띄는 띠로 알려 준다.
+  /// [이전] Flutter 프레임워크(위젯을 그릴 때). 사용처: _AiSettingsPageState, _Feedback(퀴즈)
+  /// [이후] PillTone.colors()
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

@@ -1,3 +1,6 @@
+// [파일] lib/ui/structure/structure_view.dart
+// [역할] AI 결과 구조(KnowledgeStructure)를 종류(개념 지도·트리·흐름·로드맵·계획)에 맞는 화면으로 그린다.
+//        제목·요약·근거 확인 표시·학습 조언, 이해도 범례, 공통 노드 블록(NodeChip)과 노드 상세 시트 열기를 맡는다.
 import 'package:material_ui/material_ui.dart';
 
 import '../../ai/structure.dart';
@@ -25,9 +28,18 @@ class NodeContext {
   final AppStore store;
   final Future<void> Function(StructureNode) onTap;
 
+  /// [기능] 노드 이름으로 저장된 이해도(알아요/모르겠어요/없음)를 돌려준다.
+  /// [UI/UX] 블록을 이해도 색(초록·빨강·기본)으로 칠하는 데 쓰인다.
+  /// [이전] NodeChip.build(), ConceptMapView의 노드 그리기
+  /// [이후] AppStore.understanding()
   Understanding? understanding(StructureNode n) => store.understanding(n.label);
 
   /// 이수 상태. 사용자가 입력한 이수 내역이 LLM 판단보다 우선한다.
+  /// [기능] 목표 노드는 그대로 두고, 이름이 같은 이수 내역이 있으면 하나라도 이수했을 때만 완료,
+  ///        아니면 미완료로 돌려준다. 이수 내역이 없으면 LLM이 정한 상태를 쓴다.
+  /// [UI/UX] 로드맵의 과목 칸에 이수 완료·미이수 표시가 실제 이수 내역대로 보이게 한다.
+  /// [이전] CourseTile.build()
+  /// [이후] AppDb.compact(), AppStore.courses()
   NodeStatus statusOf(StructureNode n) {
     if (n.status == NodeStatus.goal) return NodeStatus.goal;
     final key = AppDb.compact(n.label);
@@ -63,7 +75,13 @@ class StructureView extends StatefulWidget {
   State<StructureView> createState() => _StructureViewState();
 }
 
+/// [클래스] StructureView의 상태: 노드 상세 시트와 학습 조언 대화상자를 열고 닫힌 뒤 다시 그린다.
 class _StructureViewState extends State<StructureView> {
+  /// [기능] 노드의 근거 문서를 찾아 노드 상세 시트를 띄우고, 닫히면 다시 그려 이해도 색을 갱신한다.
+  ///        확인된 인용만 뷰어 강조어로 넘긴다.
+  /// [UI/UX] 블록을 누르면 아래에서 상세 시트가 올라오고, 닫으면 블록 색이 점검 결과대로 바뀐다.
+  /// [이전] NodeContext.onTap(→ NodeChip, ConceptMapView, PlanView, CourseTile에서 블록을 누를 때)
+  /// [이후] showModalBottomSheet(→ NodeSheet), widget.onOpenSource(→ AppShell._open())
   Future<void> _showNode(StructureNode node) async {
     final doc = widget.docs.where((d) => d.id == node.sourceDocId).firstOrNull;
     await showModalBottomSheet<void>(
@@ -89,6 +107,10 @@ class _StructureViewState extends State<StructureView> {
     if (mounted) setState(() {}); // 자기 점검 색 갱신
   }
 
+  /// [기능] 학습 조언 글을 대화상자로 띄운다.
+  /// [UI/UX] 전구 아이콘과 "학습 조언" 제목, 조언 본문, "닫기" 버튼이 있는 대화상자.
+  /// [이전] 사용자가 개념 지도 머리의 "학습 조언" 칩을 누를 때(ActionChip.onPressed)
+  /// [이후] showDialog(→ AlertDialog)
   void _showAdvice(String advice) => showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
@@ -101,6 +123,12 @@ class _StructureViewState extends State<StructureView> {
     ),
   );
 
+  /// [기능] NodeContext를 만들고 제목·요약·근거 확인 알약·학습 조언 머리를 만든 뒤, 개념 지도면 남은
+  ///        높이를 다 쓰는 지도 화면을, 그 외 종류면 해당 하위 화면을 담은 스크롤 목록을 그린다.
+  /// [UI/UX] 결과 화면 본문. 원문 근거 확인 수, 범례, 학습 조언 상자, "블록을 누르면…" 안내를 보여 준다.
+  /// [이전] ResultPage의 viewBuilder(→ AppShell._pushResult()에서 StructureView 생성), setState 후 다시 그릴 때
+  /// [이후] ConceptMapView, TreeView, FlowView, RoadmapView, PlanView, _Legend, _showAdvice(),
+  ///        _showNode()(NodeContext.onTap으로 넘김)
   @override
   Widget build(BuildContext context) {
     final s = widget.structure;
@@ -255,11 +283,20 @@ class _StructureViewState extends State<StructureView> {
 class _Legend extends StatelessWidget {
   const _Legend();
 
+  /// [기능] 알아요·모르겠어요·아직 안 봄 세 가지 색 견본과 이름을 한 줄로 늘어놓는다.
+  /// [UI/UX] 블록 색이 무엇을 뜻하는지 알려 주는 범례.
+  /// [이전] StructureView.build()(개념 지도, 트리·흐름 화면)
+  /// [이후] 없음(위젯만 그린다)
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final study = StudyColors.from(context);
+
+    /// [기능] 색 견본 상자(바탕·테두리·아이콘)와 이름 글자로 범례 항목 하나를 만든다.
+    /// [UI/UX] 범례의 "■ 알아요" 같은 항목 하나.
+    /// [이전] _Legend.build()
+    /// [이후] 없음(위젯만 돌려준다)
     Widget item(Color bg, Color border, IconData? icon, Color fg, String t) =>
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -323,6 +360,10 @@ class NodeChip extends StatelessWidget {
   final bool emphasis;
   final double? width;
 
+  /// [기능] 노드의 이해도와 강조 여부로 바탕·글자·테두리 색과 표시 아이콘을 정해 둥근 블록을 그린다.
+  /// [UI/UX] 개념 이름이 적힌 블록. 알아요면 초록, 모르겠어요면 빨강, 누르면 노드 상세 시트가 열린다.
+  /// [이전] TreeView._branch(), FlowView.build(), ConceptMapView.build()에서 NodeChip 생성 시
+  /// [이후] NodeContext.understanding(), NodeContext.onTap(→ _StructureViewState._showNode())
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

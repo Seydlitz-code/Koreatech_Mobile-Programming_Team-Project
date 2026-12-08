@@ -326,6 +326,7 @@ class _ProgressView extends StatelessWidget {
     final current = progress.stage;
     final firstCall = _firstCall.contains(current);
     final done = firstCall ? 0 : current.index;
+
     /// [기능] 단계별 세부 문구(의도, 구조 종류, 검색어, 후보 수, 선별 결과)를 만든다. 정보가 없으면 null.
     /// [UI/UX] 타임라인 각 단계 아래의 작은 설명 글자.
     /// [이전] _ProgressView.build()의 단계 목록 만들기

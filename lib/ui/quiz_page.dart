@@ -603,6 +603,7 @@ class _QuizPageState extends State<QuizPage> {
         if (!r.$2) r.$1,
     ];
     final now = DateTime.now();
+
     /// [기능] 개념의 마지막 답과 복습 변화로 "내일 다시 복습", "알아요로 변경", "n일 뒤 복습" 문구를 만든다.
     /// [UI/UX] 결과 목록 각 개념 오른쪽의 상태 알약 글자.
     /// [이전] _result()의 개념별 ListTile

@@ -292,6 +292,7 @@ class _Legend extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final study = StudyColors.from(context);
+
     /// [기능] 색 견본 상자(바탕·테두리·아이콘)와 이름 글자로 범례 항목 하나를 만든다.
     /// [UI/UX] 범례의 "■ 알아요" 같은 항목 하나.
     /// [이전] _Legend.build()

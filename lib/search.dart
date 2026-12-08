@@ -114,6 +114,7 @@ class SearchEngine {
         '${folderId != null ? ' AND c.doc_id IN (SELECT id FROM document WHERE folder_id = ?)' : ''}';
     final scopeArgs = [?docId, ...?docIds, ?folderId];
     final out = <int, Map<String, Object?>>{};
+
     /// [기능] 조회한 행들을 청크 id 기준으로 out 맵에 넣어 중복을 합친다.
     void addRows(Iterable<Row> rows) {
       for (final r in rows) {
